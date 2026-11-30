@@ -34,7 +34,7 @@ modules only, non-trivial; CLI dispatch / config get no test. Strict lint + typi
 ## Per-slice recipe
 
 Branch off `main` → behavior tests (red) → implement (green) → `make check` + `make docs-lint` →
-CHANGELOG fragment + doc impact → push (`env -u GH_TOKEN -u GITHUB_TOKEN`) → PR → squash-merge on green
+CHANGELOG fragment + doc impact → push → PR → squash-merge on green
 → sync `main` → checkpoint. **#226 → #195a** both touch `persist_scored.py`, so do them sequentially.
 
 ## Slice 1 — #226 incremental new-offer delta-screen
@@ -152,13 +152,13 @@ the local shortlist expand now shows the tailored CV/cover-letter via `persist_o
 ### Per-slice recipe
 
 branch off `main` → TDD red→green (modules only) → `make check` + `make docs-lint` → CHANGELOG fragment
-(`changelog.d/`) + doc impact → push (`env -u GH_TOKEN -u GITHUB_TOKEN git push`) → PR → squash-merge on
+(`changelog.d/`) + doc impact → push → PR → squash-merge on
 green (`gh pr merge <n> --squash --delete-branch`) → sync `main`.
 
 ### Gotchas
 
 - `git` rebase signs commits → use `git -c commit.gpgsign=false rebase`; commits use `--no-gpg-sign`.
-- All `gh` / `git push`: prefix `env -u GH_TOKEN -u GITHUB_TOKEN`. Denied Bash here: `tail`/`cat`/`head`/
+- Denied Bash here: `tail`/`cat`/`head`/
   `grep |`/`;`-chains/`sleep`/`ls`/`find`.
 - Local `make docs-lint` fails on `results/**` artifacts until #227b lands — verify a changed `.md`
   alone with `markdownlint-cli2 --no-globs <file>`.

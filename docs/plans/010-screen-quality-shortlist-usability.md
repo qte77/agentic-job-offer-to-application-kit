@@ -328,8 +328,8 @@ own; the record of it lives here and in the corpus/jobs-raw.json regen.
   github-actions) **and other human accounts** (e.g. dntywntme) identically — all need an explicit
   `gh pr review --approve` from qte77 first. A comment saying "approved" does not count; verify with
   `gh pr view <n> --json reviews` before trusting a claim that one landed.
-- **`env -u GH_TOKEN -u GITHUB_TOKEN` on every `gh` and `git push` — both, always.** Unsetting only
-  `GH_TOKEN` falls through to the devcontainer's `GITHUB_TOKEN`, an installation token whose writes
+- **A token in the environment shadows the stored GitHub login.** With `GH_TOKEN` unset, `gh`
+  still falls through to the devcontainer's `GITHUB_TOKEN`, an installation token whose writes
   fail `403 Resource not accessible by integration` while reads succeed. It reads as a revoked
   account, not a shadowed token, and `repos/…/permissions` reports `admin: true` throughout (that is
   the user's role, not the token's grant). `gh auth status` is the tell: the stored `gho_` token
@@ -464,8 +464,8 @@ Every open decision has a default; proceed with it unattended and let the owner 
 ### Watch-outs that cost real time last session
 
 - **`--merge` on persist, always.** A bare `persist` overwrites 614 accrued shortlist rows.
-- **`env -u GH_TOKEN -u GITHUB_TOKEN`** on every `gh` and `git push` — **both**, not just
-  `GH_TOKEN`. Unsetting one falls through to the other, and the devcontainer's `GITHUB_TOKEN` is an
+- **A token in the environment shadows the stored GitHub login** for both `gh` and `git push`:
+  with `GH_TOKEN` unset, `gh` still picks up `GITHUB_TOKEN`, and the devcontainer's `GITHUB_TOKEN` is an
   installation token: reads succeed, writes fail `403 Resource not accessible by integration`. It
   looks exactly like a revoked account (2026-08-10 cost two failed writes and a wrong diagnosis).
   `gh auth status` is the tell — the stored `gho_` token shows `Active account: false` while a

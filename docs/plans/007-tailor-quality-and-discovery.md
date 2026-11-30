@@ -193,7 +193,7 @@ S1+S2 share the tailor workflow file and may ride one branch if you prefer; kept
   detector, S2 coverage extension, S3 discover module); the `agent()`/prompt changes are glue, **verified
   live** (a real Workflow run), not unit-tested → mutators (`ruff --fix`/format) → **gate LAST**
   (`make check` + `markdownlint-cli2 --no-globs` on changed md + `actionlint` on changed workflows) → commit
-  by topic (`--no-gpg-sign`) → `env -u GH_TOKEN -u GITHUB_TOKEN` push/gh → PR (`Closes #NNN`) →
+  by topic (`--no-gpg-sign`) → push → PR (`Closes #NNN`) →
   `gh pr checks <n> --watch` → squash `--delete-branch` on green → prune.
 - **Assume strict lint/typing/sec** (ruff incl. `S`/bandit, `ruff format`, pyright, complexipy ≤10). The
   `×` multiplication sign trips RUF001/2/3 — use `x`; `·` middle dot is fine.
@@ -248,13 +248,14 @@ deviations from the original spec worth noting:
 Branch off fresh `main` → **TDD red→green for the pure Python only** (glue/prompt is verified live, not
 unit-tested) → implement → mutators (`ruff --fix`/format) → **gate LAST** (`make check` +
 `markdownlint-cli2 --no-globs` on changed md + `actionlint` on changed workflows) → commit by topic
-(`--no-gpg-sign`) → `env -u GH_TOKEN -u GITHUB_TOKEN` push (`gh auth setup-git` once) → PR (`Closes #NNN`,
+(`--no-gpg-sign`) → push (`gh auth setup-git` once) → PR (`Closes #NNN`,
 cross-ref `#284` with "for #284") → `gh pr checks <n> --watch` → `gh pr merge <n> --squash
 --delete-branch` on green → prune local + `git remote prune origin`.
 
 ### Gotchas (this environment)
 
-- All `gh`/`git push`: prefix `env -u GH_TOKEN -u GITHUB_TOKEN` (bare `gh` 401s).
+- `gh` writes and `git push` need the stored GitHub login, not a token from the environment (operator
+  step, kept in private notes).
 - **Assume strict lint/typing/sec:** ruff incl. **`S`/bandit**, `ruff format`, pyright, `complexipy ≤10`.
   The `×` multiplication sign trips RUF001/2/3 — use `x`; the `·` middle dot is fine.
 - **Tailor workflow is L3 glue, verified live** — don't unit-test `agent()`/prompts; TDD only the

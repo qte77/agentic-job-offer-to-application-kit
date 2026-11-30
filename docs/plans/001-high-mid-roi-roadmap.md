@@ -108,7 +108,7 @@ Lower-priority items surfaced this session; batch into the relevant slice or a c
   (`gh run rerun <run-id> --failed`).
 - Local `make docs-lint` fails on `results/**` artifacts (markdownlint config globs `**/*.md` without
   `!results/**`); CI is clean (no `results/` in a fresh checkout). *Follow-up: add `!results/**`.*
-- gh + git push need `env -u GH_TOKEN -u GITHUB_TOKEN`. Denied bash here:
+- Denied bash here:
   tail/cat/head/`grep|`/`;`-chains/sleep-chains/`ls`/`--watch`.
 - Opened this session: **#217** (backfill `_date_verified` + scheduled source freshness re-probe).
 
@@ -137,7 +137,7 @@ PARKED (don't build proactively): #195-JobRecord, #199.
 ### Per-slice recipe
 
 branch off `main` → TDD (modules only; glue/JS/docs get none) → `make check` + `make docs-lint` →
-CHANGELOG fragment (`changelog.d/`) + doc impact → push (`env -u GH_TOKEN -u GITHUB_TOKEN git push`) →
+CHANGELOG fragment (`changelog.d/`) + doc impact → push →
 PR → **squash-merge on green** (`--squash --delete-branch`) → sync `main`.
 
 ### Gotchas
@@ -146,6 +146,6 @@ PR → **squash-merge on green** (`--squash --delete-branch`) → sync `main`.
 - Flaky `lint / links` (lychee) → `gh run rerun <run-id> --failed`, then merge.
 - Local `make docs-lint` errors are all `results/**` (git-ignored artifacts; CI is clean) — verify your
   changed `.md` alone passes lychee.
-- All `gh`/`git push`: prefix `env -u GH_TOKEN -u GITHUB_TOKEN`. Avoid `tail`/`cat`/`head`/`grep |`/
+- Avoid `tail`/`cat`/`head`/`grep |`/
   `;`-chains/`sleep`-chains in Bash (denied here).
 - ruff line-length = 100.

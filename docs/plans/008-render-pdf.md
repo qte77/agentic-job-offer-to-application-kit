@@ -131,7 +131,7 @@ also on issue #275 (2026-07-14 comment).
 
 Branch off fresh `main` → TDD red→green (pure `_normalize_html` only; the render is glue, **verified live**) →
 mutators (`ruff --fix`/format) → **gate LAST** (`make check` + `markdownlint-cli2 --no-globs` on changed md) →
-commit by topic (`--no-gpg-sign`) → `env -u GH_TOKEN -u GITHUB_TOKEN` push/gh → PR → `gh pr checks <n> --watch` →
+commit by topic (`--no-gpg-sign`) → push → PR → `gh pr checks <n> --watch` →
 `gh pr merge <n> --squash --delete-branch` on green → prune local + `git remote prune origin`.
 
 ### Gotchas
@@ -139,7 +139,7 @@ commit by topic (`--no-gpg-sign`) → `env -u GH_TOKEN -u GITHUB_TOKEN` push/gh 
 - **fpdf2 latin-1 fonts** — CV bodies carry `—` / `·` / `é` / smart-quotes → embed a Unicode TTF (`add_font`) or
   transliterate; the live `pdftotext` check catches garble. This is the plan's one un-de-risked point.
 - Keep `fpdf` / `markdown_it` imports **inside** functions so `render_pdf.py` imports offline (mirrors `sources.py`).
-- `env -u GH_TOKEN -u GITHUB_TOKEN` on all `gh`/`git push`; `×` trips RUF001-3 (use `x`); `lint/links` runs whole-repo
+- `×` trips RUF001-3 (use `x`); `lint/links` runs whole-repo
   lychee and flakes on a transient external link — `gh run rerun <id> --failed` (not your diff).
 
 ### Touch points (current state — verify, don't re-map; line detail is in the plan)

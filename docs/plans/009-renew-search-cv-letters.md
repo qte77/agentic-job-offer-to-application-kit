@@ -174,7 +174,8 @@ recency).
 - `persist` without `--merge` overwrites accrued shortlists.
 - Network subcommands need the [venv-borrow](../../CONTRIBUTING.md#polyfetch-venv-borrow); plain
   `uv run ajoa-kit ingest` fails.
-- `env -u GH_TOKEN -u GITHUB_TOKEN` on every `gh` / `git push`.
+- `gh` writes and `git push` need the stored GitHub login, not a token from the environment (operator
+  step, kept in private notes).
 
 ## Handoff
 
@@ -247,4 +248,4 @@ Phase C and the second tailor round, both now
   the 24-project library; lane evidence for cloud/DevOps stays thin by choice.
 - `persist` without `--merge` overwrites the accrued shortlists.
 - Phase D at 12 packs ≈ 4–7M tokens; Phase C ≈ 2.1M.
-- `env -u GH_TOKEN -u GITHUB_TOKEN` on every `gh` / `git push`; commit with `--no-gpg-sign`.
+- Commit with `--no-gpg-sign`.
