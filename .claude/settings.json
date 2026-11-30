@@ -22,6 +22,11 @@
       "Read(~/.kube/**)",
       "Read(~/.docker/config.json)",
       "Read(~/.npmrc)"
+    ],
+    "allow": [
+      "Bash(shellcheck *)",
+      "Bash(actionlint *)",
+      "Bash(lychee *)"
     ]
   }
 }
