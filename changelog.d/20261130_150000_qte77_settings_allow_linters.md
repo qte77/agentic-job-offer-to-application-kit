@@ -1,3 +1,3 @@
 ### Changed
 
-- `.claude/settings.json` allows `shellcheck`, `actionlint` and `lychee` without a permission prompt. All three are linters; `lychee` also sends read-only HTTP requests to the linked URLs. The existing deny list is unchanged.
+- `.claude/settings.json` allows `shellcheck` and a bare `actionlint` (no arguments) without a permission prompt. `lychee` and `actionlint` with arguments still prompt: their `--preprocess`/`--output`/`--header` and `-shellcheck`/`-pyflakes` flags can run programs, write files or send data. The existing deny list is unchanged.
