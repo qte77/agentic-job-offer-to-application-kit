@@ -247,14 +247,14 @@ evidence — plan 003 closes all three.
 
 branch off fresh `main` → (PR 2/3) tests first → implement → **gate LAST** (`make check`; changed
 docs via `markdownlint-cli2 --no-globs <files>`) → CHANGELOG fragment → commit by topic
-(`--no-gpg-sign`) → `env -u GH_TOKEN -u GITHUB_TOKEN git push` → PR with `Closes #n` →
+(`--no-gpg-sign`) → push → PR with `Closes #n` →
 `gh pr checks <n> --watch` → `gh pr merge <n> --squash --delete-branch` → prune local
 branch → sync `main` before the next PR.
 
 ### Gotchas (this environment)
 
-- All `gh` / `git push`: prefix `env -u GH_TOKEN -u GITHUB_TOKEN` (bare `gh` 401s;
-  `gh auth setup-git` once per session before the first push).
+- `gh` writes and `git push` need the stored GitHub login, not a token from the environment (operator
+  step, kept in private notes).
 - **Gate runs LAST**: run `ruff --fix` / formatters BEFORE `make check`; any edit *after* the gate
   (even a comment) → re-run the full gate. (Two CI reds this session from skipping this.)
 - Borrowed polyfetch venv for live/import checks:

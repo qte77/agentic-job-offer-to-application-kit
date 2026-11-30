@@ -192,8 +192,8 @@ mirrors; the dashboard chart reuses `trends.js` fetch/pivot/render verbatim.
 
 - Per slice: branch off fresh `main` (`feat/…`/`ci/…`) → TDD (S2a module only) → implement → mutators
   (`ruff --fix`/format) → **gate LAST** (`make check` + `markdownlint-cli2 --no-globs` on changed md +
-  `actionlint` on changed workflows) → commit by topic (`--no-gpg-sign`) → `env -u GH_TOKEN
-  -u GITHUB_TOKEN` push/gh (`gh auth setup-git` once) → PR → `gh pr checks <n> --watch` → squash
+  `actionlint` on changed workflows) → commit by topic (`--no-gpg-sign`) → push
+  (`gh auth setup-git` once) → PR → `gh pr checks <n> --watch` → squash
   `--delete-branch` on green → prune local + `git remote prune origin`.
 - **Boundary is structural:** the fail-closed boundary guard (Makefile:154-159) aborts the data-branch
   push if any non-allowlisted path is in the tree — so a company-named file can never leak. Add **only**
@@ -254,13 +254,14 @@ one-line publish-allowlist extension, and the existing `trends.js` chart code.
 
 Branch off fresh `main` → **TDD red→green only for the S2a module** → implement → mutators
 (`ruff --fix`/format) → **gate LAST** (`make check` + `markdownlint-cli2 --no-globs` on changed md +
-`actionlint` on changed workflows) → commit by topic (`--no-gpg-sign`) → `env -u GH_TOKEN
--u GITHUB_TOKEN` push (`gh auth setup-git` once) → PR → `gh pr checks <n> --watch` → `gh pr merge <n>
+`actionlint` on changed workflows) → commit by topic (`--no-gpg-sign`) → push
+(`gh auth setup-git` once) → PR → `gh pr checks <n> --watch` → `gh pr merge <n>
 --squash --delete-branch` on green → prune local + `git remote prune origin`.
 
 ### Gotchas (this environment)
 
-- All `gh`/`git push`: prefix `env -u GH_TOKEN -u GITHUB_TOKEN` (bare `gh` 401s).
+- `gh` writes and `git push` need the stored GitHub login, not a token from the environment (operator
+  step, kept in private notes).
 - **Boundary is structural:** the `make trends-data` fail-closed guard aborts the `data`-branch push if
   any non-allowlisted path is in the tree — add **only** the geo×field `hiring-*.ndjson` to
   `TRENDS_PUBLISH`; company names never leave `results/`.

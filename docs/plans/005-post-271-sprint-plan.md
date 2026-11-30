@@ -169,7 +169,7 @@ holds — see Slice 5 comment).
 
 - Per slice: branch off fresh `main` (`feat/…`, `docs/…`, `ci/…`) → commit by topic → **gate LAST**
   (`make check` + `markdownlint-cli2 --no-globs` on changed md + lychee) → `--no-gpg-sign` commits →
-  `env -u GH_TOKEN -u GITHUB_TOKEN` push/gh (`gh auth setup-git` once) → PR → `gh pr checks --watch` →
+  push (`gh auth setup-git` once) → PR → `gh pr checks --watch` →
   `gh pr merge --squash --delete-branch` → prune local.
 - **TDD only for module (`.py`) slices** (the S2 build script) — the S1 docs/UI/gitignore slices touch
   no module, so no tests (repo rule: value-add only, not for docs/UI/scripts-without-logic).
@@ -224,12 +224,13 @@ Sprints 1–2 are shipped (see **Done**). Remaining post-#271 backlog, in priori
 Branch off fresh `main` → **TDD red→green only if the slice touches a `.py` module** (S1 = docs/UI/
 gitignore → none; the S2 build script → yes) → implement → mutators (`ruff --fix`/format) → **gate LAST**
 (`make check` + `markdownlint-cli2 --no-globs` on changed md) → commit by topic (`--no-gpg-sign`) →
-`env -u GH_TOKEN -u GITHUB_TOKEN git push` (`gh auth setup-git` once) → PR → `gh pr checks <n> --watch` →
+push (`gh auth setup-git` once) → PR → `gh pr checks <n> --watch` →
 `gh pr merge <n> --squash --delete-branch` → prune local. Issue comments via `gh` (no branch).
 
 ### Gotchas (this environment)
 
-- All `gh`/`git push`: prefix `env -u GH_TOKEN -u GITHUB_TOKEN` (bare `gh` 401s).
+- `gh` writes and `git push` need the stored GitHub login, not a token from the environment (operator
+  step, kept in private notes).
 - **Changelog:** Slice 1 + #260 are **exempt** (docs/CI-config, CONTRIBUTING §Changelog); Slices 2 & 3
   each need a `make changelog_new` fragment (`mkdir -p changelog.d` first if empty).
 - **`ui/` has no JS unit tests** (no-build vanilla) — verify with `make ui-check` (needs

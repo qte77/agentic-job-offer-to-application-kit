@@ -146,13 +146,13 @@ motivation) in prose and emits two optional structured fields — `deadline` and
    release); architecture.md Shortlist-row note.
 5. Mutators (`ruff --fix`/format) → **gate LAST** (`make check`; `markdownlint-cli2 --no-globs` on
    changed md). Any post-gate edit → re-run the full gate.
-6. Commit by topic (`--no-gpg-sign`) → `env -u GH_TOKEN -u GITHUB_TOKEN git push` → PR **`Closes #271`**
+6. Commit by topic (`--no-gpg-sign`) → push → PR **`Closes #271`**
    → `gh pr checks <n> --watch` → `gh pr merge <n> --squash --delete-branch` → prune local.
 
 ### Gotchas (this environment)
 
-- All `gh` / `git push`: prefix `env -u GH_TOKEN -u GITHUB_TOKEN` (bare `gh` 401s; `gh auth setup-git`
-  once per session before the first push).
+- `gh` writes and `git push` need the stored GitHub login, not a token from the environment (operator
+  step, kept in private notes).
 - **Gate runs LAST**; run mutators before it. Keep `write_lane` ≤10 complexity (complexipy).
 - **No JS tests** — `cc-workflow-relevance.js` is glue; the `RESULT` schema enforces shape at runtime,
   verified live. Don't add a JS harness.
