@@ -63,7 +63,9 @@ def test_short_lead_in_before_the_name_line_is_cut() -> None:
 
 
 def test_code_fence_around_the_cv_is_removed() -> None:
-    assert _normalise(["```markdown\n" + BODY + "\n```"]) == [(BODY, True)]
+    own_block = BODY + "\n```\ncode\n```"  # the CV's own closed code block stays
+    texts = ["```markdown\n" + BODY + "\n```", "```markdown\n" + own_block]
+    assert _normalise(texts) == [(BODY, True), (own_block, True)]
 
 
 def test_unusable_cv_triggers_the_retry() -> None:
@@ -73,7 +75,8 @@ def test_unusable_cv_triggers_the_retry() -> None:
         BODY.replace("[Your Name]", "AI Engineer"),
         long_lead_in + BODY,
         BODY.replace("# [Your Name]", "## Summary\n\nContact [Your Name] today.", 1),
+        BODY.replace("# [Your Name]", "Draft for [Your Name] below", 1),
     ]
     results = _normalise(texts)
-    assert [usable for _, usable in results] == [False, False, False, False]
+    assert [usable for _, usable in results] == [False] * 5
     assert results[2][0] == long_lead_in + BODY  # a long lead-in is left in place, never cut

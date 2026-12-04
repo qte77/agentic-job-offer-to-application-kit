@@ -102,7 +102,7 @@ const strField = (name, desc) => ({
 // quotes, and a short lead-in before the name line ("markdown", "hello", a sentence about the
 // draft). cleanCv undoes the encoding and cuts a lead-in of up to MAX_LEAD_IN chars; a longer one
 // may be real CV content, so it stays. The name line is the first line that opens with the name;
-// failing that, a name on the first line after a stray token ("hello# [Your Name]"). A name in
+// failing that, a name after one short stray token ("hello# [Your Name]"). A name in
 // running text is not a name line. usableCv decides whether the Tailor step asks once more, so
 // one bad agent turn does not cost a full re-run of the pack.
 // BEGIN cv-normalise (tests/test_tailor_cv_normalise.py runs this block in node)
@@ -115,7 +115,7 @@ const nameLineIndex = (text) => {
   const atLineStart = NAME_AT_LINE_START.exec(text)
   if (atLineStart) return atLineStart.index
   const first = NAME_ANYWHERE.exec(text)
-  return first && !text.slice(0, first.index).includes('\n') ? first.index : -1
+  return first && /^\S{1,20}$/.test(text.slice(0, first.index)) ? first.index : -1
 }
 const cleanCv = (raw) => {
   let text = String(raw ?? '').trim()
@@ -134,7 +134,8 @@ const cleanCv = (raw) => {
   if (start > 0 && start <= MAX_LEAD_IN) {
     const leadIn = text.slice(0, start)
     text = text.slice(start)
-    if (leadIn.includes('```')) text = text.replace(/\n```[ \t]*$/, '').trim() // fence the lead-in opened
+    const unclosedFence = leadIn.includes('```') && (text.match(/```/g) ?? []).length % 2 === 1
+    if (unclosedFence) text = text.replace(/\n```[ \t]*$/, '').trim() // the fence the lead-in opened
   }
   return text
 }
