@@ -583,3 +583,16 @@ def test_a_must_haves_link_checked_pack_rebuilds_byte_identically(tmp_path: Path
         json.loads((offer_dir / "result.json").read_text()), slug="acme-42", results_dir=tmp_path
     )
     assert {p.name: p.read_text() for p in again.iterdir()} == first
+
+
+def test_a_must_haves_cell_is_kept_in_the_form_it_was_checked_in(tmp_path: Path) -> None:
+    # NFKC turns U+00B4 into a space and a combining accent: the raw cell must not survive, or an
+    # allowed bare-host link glued to "@@evil" would render as one autolink to another host.
+    record = {**_APPLY_RECORD, "description": "See https://acme.example.com for more."}
+    (tmp_path / "jobs-raw.json").write_text(json.dumps([record]))
+    raw = "Docs https://acme.example.com" + chr(0xB4) + "@@evil.example.net/x"
+    item = {"requirement": "Go", "covered": True, "evidence": raw}
+    pack = {**_apply_pack(_CLEAN_ROUTE), "must_haves": [item]}
+    offer_dir = persist_offer.write_pack(pack, slug="acme-42", results_dir=tmp_path)
+    for name in ("coverage-report.md", "result.json"):
+        assert raw not in (offer_dir / name).read_text(encoding="utf-8"), name

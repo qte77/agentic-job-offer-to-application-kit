@@ -343,10 +343,19 @@ def _stored_link_counts(pack: dict) -> dict[str, int]:
 
 
 def _checked_cell(value: object, allowed: Allowed) -> tuple[object, int]:
-    """``value``, or :data:`LINK_REMOVED` when its text holds a link it may not (#541)."""
-    if value is None or not check_links(str(value), allowed)[1]:
-        return value, 0  # Reason: a clean cell is kept as is, so its table row is unchanged
-    return LINK_REMOVED, 1
+    """``value`` in the form it was checked in, or :data:`LINK_REMOVED` (#541).
+
+    A string is kept normalised, as the other artifacts are: the raw text can differ from what
+    was scanned (NFKC can split a character into a space and a combining mark). Any other value
+    renders as ``str(value)``, so it is kept only when normalising leaves that text unchanged.
+    """
+    if value is None:
+        return value, 0
+    text = str(value)
+    checked, replaced = check_links(text, allowed)
+    if replaced or not (isinstance(value, str) or checked == text):
+        return LINK_REMOVED, 1
+    return (checked if isinstance(value, str) else value), 0
 
 
 def _checked_must_have(item: object, allowed: Allowed) -> tuple[object, int]:
