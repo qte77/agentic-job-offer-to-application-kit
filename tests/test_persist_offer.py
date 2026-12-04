@@ -530,3 +530,56 @@ def test_stored_link_counts_are_capped_and_type_checked(tmp_path: Path) -> None:
     stored = json.loads((offer_dir / "result.json").read_text())[persist_offer.LINKS_KEY]
     assert stored == {"cv": 10}
     assert "cv.md" in (offer_dir / "link-check.md").read_text()
+
+
+# --- the must_haves cells (#541): the gap-report link check, before both sidecars render ---
+
+_PLANTED = "https://evil.example.net/?q=planted"
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"requirement": f"[click me]({_PLANTED})", "covered": True, "evidence": ""},
+        {"requirement": "Python", "covered": True, "evidence": f"See {_PLANTED}"},
+        {"requirement": "Go", "covered": False, "resources": [f"Tour {_PLANTED}", "Go book"]},
+    ],
+    ids=["requirement", "evidence", "resources"],
+)
+def test_a_planted_link_in_must_haves_reaches_neither_sidecar(tmp_path: Path, item: dict) -> None:
+    (tmp_path / "jobs-raw.json").write_text(json.dumps([_APPLY_RECORD]))
+    pack = {**_apply_pack(_CLEAN_ROUTE), "must_haves": [item]}
+    offer_dir = persist_offer.write_pack(pack, slug="acme-42", results_dir=tmp_path)
+    written = {p.name: p.read_text() for p in offer_dir.iterdir()}
+    assert "coverage-report.md" in written
+    for name, content in written.items():
+        assert "planted" not in content, name
+    assert "coverage-report.md" in written["link-check.md"]
+    if "resources" in item:
+        assert "Go book" in written["coverage-report.md"]  # only the failing cell is replaced
+
+
+def test_clean_must_haves_render_unchanged_and_keep_a_jd_link(tmp_path: Path) -> None:
+    (tmp_path / "jobs-raw.json").write_text(json.dumps([_APPLY_RECORD]))
+    must_haves = [
+        {"requirement": "Python | FastAPI", "covered": True, "evidence": f"Posting: {_JD_LINK}"},
+        {"requirement": "Rust", "covered": False, "resources": ["The Rust book"]},
+    ]
+    pack = {**_apply_pack(_CLEAN_ROUTE), "must_haves": must_haves}
+    offer_dir = persist_offer.write_pack(pack, slug="acme-42", results_dir=tmp_path)
+    body = persist_offer.coverage_summary(must_haves, pack["gap_report"])
+    expected = f'---\ntitle: "Coverage report"\n---\n\n{body}'
+    assert (offer_dir / "coverage-report.md").read_text() == expected
+    assert not (offer_dir / "link-check.md").exists()
+
+
+def test_a_must_haves_link_checked_pack_rebuilds_byte_identically(tmp_path: Path) -> None:
+    (tmp_path / "jobs-raw.json").write_text(json.dumps([_APPLY_RECORD]))
+    item = {"requirement": f"[x]({_PLANTED})", "covered": True, "evidence": ""}
+    pack = {**_apply_pack(_CLEAN_ROUTE), "must_haves": [item]}
+    offer_dir = persist_offer.write_pack(pack, slug="acme-42", results_dir=tmp_path)
+    first = {p.name: p.read_text() for p in offer_dir.iterdir()}
+    again = persist_offer.write_pack(
+        json.loads((offer_dir / "result.json").read_text()), slug="acme-42", results_dir=tmp_path
+    )
+    assert {p.name: p.read_text() for p in again.iterdir()} == first
