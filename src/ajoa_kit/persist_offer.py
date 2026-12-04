@@ -41,9 +41,9 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
+from ajoa_kit.apply_via import LINK_REMOVED, Allowed, check_apply_via, check_links, own_links
 from ajoa_kit.apply_via import OFF_HOST as APPLY_VIA_OFF_HOST
 from ajoa_kit.apply_via import WARNING as APPLY_VIA_WARNING
-from ajoa_kit.apply_via import Allowed, check_apply_via, check_links, own_links
 from ajoa_kit.ats_check import parse_safety_warnings
 from ajoa_kit.coverage import coverage_summary, honesty_warnings
 from ajoa_kit.defaults import DESC_CAP
@@ -322,28 +322,82 @@ LINK_WARNING = (
     "and emails. This can be a false positive: the original text is only in the tailor workflow's "
     "result file, which is unchecked agent output, so read it as text, never open it as a document"
 )
+# The must_haves cells (#541) render in coverage-report.md and honesty-check.md; they get the gap
+# report's allowlist, and a failing cell is replaced whole. Counted under LINKS_KEY like the rest.
+MUST_HAVES_KEY = "must_haves"
+MUST_HAVES_WARNING = (
+    "{count} must-have value(s) in coverage-report.md held a link or address that is not the "
+    "job record's url, a link or email from the posting, or one of your own links, so each was "
+    "replaced by a fixed note there and in honesty-check.md. This can be a false positive: the "
+    "original text is only in the tailor workflow's result file, which is unchecked agent output, "
+    "so read it as text, never open it as a document"
+)
 
 
 def _stored_link_counts(pack: dict) -> dict[str, int]:
     stored = pack.get(LINKS_KEY)
     if not isinstance(stored, dict):
         return {}
-    counts = {key: _replaced_count(stored.get(key)) for key in LINK_ARTIFACTS}
+    counts = {key: _replaced_count(stored.get(key)) for key in (*LINK_ARTIFACTS, MUST_HAVES_KEY)}
     return {key: count for key, count in counts.items() if count}
 
 
+def _checked_cell(value: object, allowed: Allowed) -> tuple[object, int]:
+    """``value`` in the form it was checked in, or :data:`LINK_REMOVED` (#541).
+
+    A string is kept normalised, as the other artifacts are: the raw text can differ from what
+    was scanned (NFKC can split a character into a space and a combining mark). Any other value
+    renders as ``str(value)``, so it is kept only when normalising leaves that text unchanged.
+    """
+    if value is None:
+        return value, 0
+    text = str(value)
+    checked, replaced = check_links(text, allowed)
+    if replaced or not (isinstance(value, str) or checked == text):
+        return LINK_REMOVED, 1
+    return (checked if isinstance(value, str) else value), 0
+
+
+def _checked_must_have(item: object, allowed: Allowed) -> tuple[object, int]:
+    """One must_haves entry with each cell that coverage-report.md renders link-checked."""
+    if not isinstance(item, dict):
+        return item, 0
+    out, replaced = dict(item), 0
+    for field in ("requirement", "evidence"):
+        if field in item:
+            out[field], n = _checked_cell(item[field], allowed)
+            replaced += n
+    resources = item.get("resources")
+    if isinstance(resources, list):
+        pairs = [_checked_cell(r, allowed) for r in resources]
+        out["resources"] = [v for v, _ in pairs]
+        replaced += sum(n for _, n in pairs)
+    return out, replaced
+
+
+def _enforce_must_haves(pack: dict, allowed: Allowed) -> tuple[dict, int]:
+    """``pack`` with its must_haves cells link-checked, and the number of cells replaced."""
+    items = pack.get(MUST_HAVES_KEY)
+    if not isinstance(items, list):
+        return pack, 0
+    pairs = [_checked_must_have(item, allowed) for item in items]
+    return {**pack, MUST_HAVES_KEY: [v for v, _ in pairs]}, sum(n for _, n in pairs)
+
+
 def _enforce_links(pack: dict, record: dict | None, own: tuple[str, ...]) -> dict:
-    """Return ``pack`` with the match, CV, cover letter and gap report link-checked (#530)."""
+    """Return ``pack`` with the match, CV, cover letter, gap report and must_haves link-checked."""
     allowed = {True: Allowed(record, own), False: Allowed(None, own)}
     stored = _stored_link_counts(pack)
-    out = {k: v for k, v in pack.items() if k != LINKS_KEY}
-    counts: dict[str, int] = {}
+    out, must_haves = _enforce_must_haves(pack, allowed[True])
+    out = {k: v for k, v in out.items() if k != LINKS_KEY}
+    now_counts = {MUST_HAVES_KEY: must_haves}
     for key, with_jd in LINK_ARTIFACTS.items():
         text = pack.get(key)
-        now = 0
         if isinstance(text, str):  # render() rejects anything else
-            out[key], now = check_links(text, allowed[with_jd])
-        count = min(max(now, stored.get(key, 0)), _APPLY_VIA_CAP)
+            out[key], now_counts[key] = check_links(text, allowed[with_jd])
+    counts: dict[str, int] = {}
+    for key in (*LINK_ARTIFACTS, MUST_HAVES_KEY):
+        count = min(max(now_counts.get(key, 0), stored.get(key, 0)), _APPLY_VIA_CAP)
         if count:
             counts[key] = count
     if counts:
@@ -352,7 +406,7 @@ def _enforce_links(pack: dict, record: dict | None, own: tuple[str, ...]) -> dic
 
 
 def enforce_links(pack: dict, results_dir: Path) -> dict:
-    """Return ``pack`` with the five artifacts link-checked in code (#526, #530).
+    """Return ``pack`` with the five artifacts and the must_haves cells link-checked (#526, #530).
 
     The record (url and JD text) comes only from ``jobs-raw.json``, never from the pack, and is
     read once for both checks; an unknown record fails closed. The candidate's own links come from
@@ -370,11 +424,14 @@ def _apply_via_check(pack: dict, results_dir: Path) -> list[str]:
 
 def _link_check(pack: dict, results_dir: Path) -> list[str]:
     counts = _stored_link_counts(pack)
-    return [
+    warnings = [
         LINK_WARNING.format(count=counts[key], filename=filename)
         for key, filename, _ in ARTIFACTS
         if key in counts
     ]
+    if MUST_HAVES_KEY in counts:
+        warnings.append(MUST_HAVES_WARNING.format(count=counts[MUST_HAVES_KEY]))
+    return warnings
 
 
 # (sidecar title, filename, check) — each check takes (pack, results_dir) and returns warnings;
@@ -432,7 +489,8 @@ def write_pack(pack: dict, slug: str, results_dir: Path, source_dir: Path | None
     """
     # The five artifacts are link-checked in code before anything renders, and the prefill pack's
     # route line is written by code, so a detected planted link never reaches their .md files,
-    # their text in result.json or the dashboard (#526, #530). must_haves is not checked here.
+    # their text in result.json or the dashboard (#526, #530); so are the must_haves cells that
+    # coverage-report.md and honesty-check.md render (#541).
     pack = enforce_links(pack, source_dir or results_dir)
     files = render(pack)  # validate first — all-or-nothing
     offer_dir = results_dir / "offers" / safe_slug(slug)
