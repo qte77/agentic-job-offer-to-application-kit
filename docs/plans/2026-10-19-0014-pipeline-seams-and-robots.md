@@ -7,7 +7,8 @@
   decision-model pre-filter, and close the robots.txt / crawl-delay gap ADR-0002 names as out of
   scope (#454).
 - **PAUSED 2026-10-28.** The owner moved focus to other repos. This arc is closed; every open item
-  now lives in an issue (see Remaining work). Ask the owner before resuming any of it.
+  now lives in an issue (see Remaining work). Ask the owner before resuming any of it. Pack
+  tailoring the owner asks for (as on 2026-12-04) runs without reopening the arc.
 - **Shipped:** #458 (`startBatch` slices for the relevance workflow); #459 (PR-A, #365); #460
   (PR-B, #346); #461 (PR-D, #454); #462 (PR-E shadow tool); #463 (Jev decision gate,
   `chunk --decision-gate`); #464 (merge-flag wording removed from committed docs).
