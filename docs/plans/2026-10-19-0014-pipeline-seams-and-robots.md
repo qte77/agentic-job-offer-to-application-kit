@@ -7,7 +7,8 @@
   decision-model pre-filter, and close the robots.txt / crawl-delay gap ADR-0002 names as out of
   scope (#454).
 - **PAUSED 2026-10-28.** The owner moved focus to other repos. This arc is closed; every open item
-  now lives in an issue (see Remaining work). Ask the owner before resuming any of it.
+  now lives in an issue (see Remaining work). Ask the owner before resuming any of it. Pack
+  tailoring the owner asks for (as on 2026-12-04) runs without reopening the arc.
 - **Shipped:** #458 (`startBatch` slices for the relevance workflow); #459 (PR-A, #365); #460
   (PR-B, #346); #461 (PR-D, #454); #462 (PR-E shadow tool); #463 (Jev decision gate,
   `chunk --decision-gate`); #464 (merge-flag wording removed from committed docs).
@@ -17,9 +18,11 @@
 - **Loop per PR:** topic branch from main, red test first, `make check` last, changelog fragment,
   docs audit, push, squash-merge only when that PR's own checks are green, delete
   the branch, strike the row below in the same PR.
-- **Owner gates:** which offers still to tailor. Since 2026-11-02 the packs cover almost every
-  live score-5 offer (on 2026-11-24, 4 were left without a pack, 2 of them with no stored JD) and a
-  hand-picked set of score-4 offers. A pack costs roughly 290-330k tokens (measured 2026-11-23). The owner chose (2026-10-21) to switch Jev on at 0.25 rather than
+- **Owner gates:** which offers still to tailor. On 2026-12-04 every live score-5 offer from that
+  day's screen got a pack (the last 8 were tailored that day), plus a hand-picked set of score-4
+  offers. A pack costs roughly 290-330k tokens (measured 2026-11-23); the 2026-12-04 runs used about
+  200-220k sub-agent tokens each (pack-plan still lists the two Baseten offers, whose stored ids are
+  shortened; both have packs). The owner chose (2026-10-21) to switch Jev on at 0.25 rather than
   wait for per-lane questions. Keys are in `.env`: `TYPESAFE_API_KEY`, `CLOUDFLARE_API_TOKEN`,
   `CLOUDFLARE_ACCOUNT_ID`.
 - **Watch-outs:**
