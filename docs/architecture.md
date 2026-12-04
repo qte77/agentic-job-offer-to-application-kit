@@ -308,7 +308,8 @@ public branch (ADR-0001 PII). Revisit if dormancy becomes a real risk.
   an `honesty-check.md` flagging a must-have marked covered without real evidence (plan 011 Slice
   C) — both run through a `CHECKS` registry in `persist_offer.write_pack` alongside the other
   sidecar checks, including an `apply-via-check.md` (#526) and a `link-check.md` (#530) for lines
-  holding a link or address the job record, its JD or the candidate's own links do not allow, which
+  holding a link or address the job record, its JD or the candidate's own links do not allow (and
+  for `must_haves` cells, which `coverage-report.md` and `honesty-check.md` render, #541), which
   are replaced in code before anything renders (the workflow-result input file is never rewritten:
   it is unchecked agent output, read as text only), each check writing its file only when it
   flags something and removing a stale one from
