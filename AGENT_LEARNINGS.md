@@ -143,8 +143,23 @@ with a few-word stub as their CV. Six more runs returned the CV double-encoded a
 cached stub, so each case cost a full re-run of the pack (about 300k tokens).
 
 **Fix:** The workflow now unwraps a double-encoded CV, asks the cv agent once more when the CV is
-under 800 characters, and fails the run on a second stub, so an empty CV is never saved. Before
-saving a pack from an older run, still check that the CV is complete.
+under 800 characters, and fails the run on a second stub, so an empty CV is never saved. Since #552
+it also drops a short lead-in before the `[Your Name]` line and retries when the CV does not open
+with that line. Before saving a pack from an older run, still check that the CV is complete.
+
+## Session wording leaks into tailored packs (2026-11/12)
+
+**Pattern:** Workflow agents start with the same project instructions and auto-memory index as the
+session that runs them. Phrases from there reappear in pack text: "check with the owner", "you
+asked", and, on 2026-12-04, a memory note meant only for the session, restated in two packs as
+advice to the reader. A regex check before saving caught one of the two; the other used different
+words and was found only by a scan of all packs afterwards.
+
+**Fix:** Before saving a pack, scan every string field of the result (nested fields too) for
+session wording and for any fact the owner asked to keep out of applications. After a batch of
+runs, scan all saved packs again with a small Python script, checked against a string known to be
+present. Phrase memory notes as what packs should cite, not as the fact to hide, since agents
+repeat what they are told.
 
 ## Job ads that address AI tools or automated applicants (2026-11-11/24)
 
