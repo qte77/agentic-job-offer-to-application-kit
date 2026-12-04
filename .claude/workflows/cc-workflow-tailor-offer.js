@@ -97,19 +97,50 @@ const strField = (name, desc) => ({
   required: [name],
 })
 
-// The cv agent has returned a stub instead of a CV ('{"placeholder":"see below"}') and the CV
-// double-encoded as JSON ('{"cv": "..."}'). unwrapField undoes the second; the Tailor step asks
-// once more on the first, so one bad agent turn does not cost a full re-run of the pack.
+// The cv agent has returned a stub instead of a CV ('{"placeholder":"see below"}'), the CV
+// double-encoded as JSON ('{"cv": "..."}' or a JSON string literal), the CV wrapped in stray
+// quotes, and a short lead-in before the name line ("markdown", "hello", a sentence about the
+// draft). cleanCv undoes the encoding and cuts a lead-in of up to MAX_LEAD_IN chars; a longer one
+// may be real CV content, so it stays. The name line is the first line that opens with the name;
+// failing that, a name after one short stray token ("hello# [Your Name]"). A name in
+// running text is not a name line. usableCv decides whether the Tailor step asks once more, so
+// one bad agent turn does not cost a full re-run of the pack.
+// BEGIN cv-normalise (tests/test_tailor_cv_normalise.py runs this block in node)
 const MIN_CV_CHARS = 800
-const unwrapField = (text, name) => {
-  try {
-    const inner = JSON.parse(text)
-    if (inner && typeof inner[name] === 'string') return inner[name]
-  } catch {
-    // not JSON: the normal case
+const MAX_LEAD_IN = 300
+const NAME = String.raw`(?:#{1,6}[ \t]*)?(?:\*\*)?\[Your Name\]`
+const NAME_AT_LINE_START = new RegExp('^' + NAME, 'm')
+const NAME_ANYWHERE = new RegExp(NAME)
+const nameLineIndex = (text) => {
+  const atLineStart = NAME_AT_LINE_START.exec(text)
+  if (atLineStart) return atLineStart.index
+  const first = NAME_ANYWHERE.exec(text)
+  return first && /^\S{1,20}$/.test(text.slice(0, first.index)) ? first.index : -1
+}
+const cleanCv = (raw) => {
+  let text = String(raw ?? '').trim()
+  for (let layer = 0; layer < 2; layer++) {
+    try {
+      const inner = JSON.parse(text)
+      if (typeof inner === 'string') text = inner.trim()
+      else if (inner && typeof inner.cv === 'string') text = inner.cv.trim()
+      else break
+    } catch {
+      break // not JSON: the normal case
+    }
+  }
+  if (text.length > 1 && text.startsWith('"') && text.endsWith('"')) text = text.slice(1, -1).trim()
+  const start = nameLineIndex(text)
+  if (start > 0 && start <= MAX_LEAD_IN) {
+    const leadIn = text.slice(0, start)
+    text = text.slice(start)
+    const unclosedFence = leadIn.includes('```') && (text.match(/```/g) ?? []).length % 2 === 1
+    if (unclosedFence) text = text.replace(/\n```[ \t]*$/, '').trim() // the fence the lead-in opened
   }
   return text
 }
+const usableCv = (text) => text.length >= MIN_CV_CHARS && nameLineIndex(text) === 0
+// END cv-normalise
 
 // Match schema: the prose assessment PLUS a structured must_haves array (one object per JD
 // must-have). strField() only builds single-string schemas, so this is hand-written. must_haves
@@ -254,12 +285,12 @@ same three-word phrase appearing four or more times is flagged as copy-paste key
 stuffing.${styleLine('cv')} Return the full CV text itself as "cv", never a placeholder.`,
         { agentType: READER, schema: strField('cv', 'markdown tailored CV'), phase: 'Tailor', label },
       )
-    let text = unwrapField((await askCv('cv')).cv, 'cv')
-    if (text.length < MIN_CV_CHARS) {
-      log(`cv came back as a ${text.length}-char stub; asking once more`)
-      text = unwrapField((await askCv('cv-retry')).cv, 'cv')
+    let text = cleanCv((await askCv('cv')).cv)
+    if (!usableCv(text)) {
+      log(`cv came back unusable (${text.length} chars, no leading [Your Name] line or a stub); asking once more`)
+      text = cleanCv((await askCv('cv-retry')).cv)
     }
-    if (text.length < MIN_CV_CHARS) throw new Error(`cv agent returned a stub twice (${text.length} chars)`)
+    if (!usableCv(text)) throw new Error(`cv agent returned no usable CV twice (${text.length} chars)`)
     return { cv: text }
   },
   () =>
