@@ -43,6 +43,7 @@ def _normalise(texts: list[str]) -> list[tuple[str, bool]]:
 def test_clean_cv_is_kept_as_is() -> None:
     openers = [BODY, BODY.replace("# [Your Name]", "[Your Name]", 1)]
     openers.append(BODY.replace("# [Your Name]", "**[Your Name]**", 1))
+    openers.append(BODY.replace("# [Your Name]", "# **[Your Name]**", 1))
     assert _normalise(openers) == [(text, True) for text in openers]
 
 
@@ -52,8 +53,17 @@ def test_json_encoded_cv_is_decoded() -> None:
 
 
 def test_short_lead_in_before_the_name_line_is_cut() -> None:
-    lead_ins = ["markdown\n", "hello", "I've drafted the CV below. Education is a placeholder.\n\n"]
-    assert _normalise([lead + BODY for lead in lead_ins]) == [(BODY, True)] * 3
+    lead_ins = [
+        "markdown\n",
+        "hello",
+        "I've drafted the CV below. Education is a placeholder.\n\n",
+        "Here is the CV for [Your Name]:\n\n",  # the name in the lead-in is not the name line
+    ]
+    assert _normalise([lead + BODY for lead in lead_ins]) == [(BODY, True)] * 4
+
+
+def test_code_fence_around_the_cv_is_removed() -> None:
+    assert _normalise(["```markdown\n" + BODY + "\n```"]) == [(BODY, True)]
 
 
 def test_unusable_cv_triggers_the_retry() -> None:
@@ -62,7 +72,8 @@ def test_unusable_cv_triggers_the_retry() -> None:
         '{"placeholder":"see below"}',
         BODY.replace("[Your Name]", "AI Engineer"),
         long_lead_in + BODY,
+        BODY.replace("# [Your Name]", "## Summary\n\nContact [Your Name] today.", 1),
     ]
     results = _normalise(texts)
-    assert [usable for _, usable in results] == [False, False, False]
+    assert [usable for _, usable in results] == [False, False, False, False]
     assert results[2][0] == long_lead_in + BODY  # a long lead-in is left in place, never cut
