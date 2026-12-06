@@ -9,6 +9,10 @@
 .SHELLFLAGS := -eu -c
 .DEFAULT_GOAL := help
 
+# Results dir (PII, git-ignored): $AJOA_RESULTS_DIR, else its line in .env, else results/.
+# One resolver for the shell side, the same order as AppSettings (scripts/results_dir.sh).
+RESULTS := $(shell scripts/results_dir.sh)
+
 .PHONY: \
 	help \
 	install_uv install install_docs_tools doctor \
@@ -75,13 +79,13 @@ persist: ## Persist a relevance result: make persist FILE=<output.json>
 	uv run ajoa-kit persist "$(FILE)"
 
 relevance_headless: ## Screen results/batches/ as detached `claude -p` slices (SLICES=4 or RANGES="s:n ..."); log in results/run/relevance/
-	mkdir -p results/run/relevance
-	setsid nohup scripts/relevance_headless.sh >> results/run/relevance/run.log 2>&1 < /dev/null &
-	echo "started detached; follow results/run/relevance/run.log, then run: make relevance_collect"
+	mkdir -p "$(RESULTS)/run/relevance"
+	setsid nohup scripts/relevance_headless.sh >> "$(RESULTS)/run/relevance/run.log" 2>&1 < /dev/null &
+	echo "started detached; follow $(RESULTS)/run/relevance/run.log, then run: make relevance_collect"
 
 relevance_collect: ## Combine the slices from their workflow journals, then persist --merge (stops with a RANGES re-run line on gaps)
-	uv run ajoa-kit collect-relevance results/run/relevance/sessions.txt --out results/run/relevance/relevant.json
-	uv run ajoa-kit persist results/run/relevance/relevant.json --merge
+	uv run ajoa-kit collect-relevance "$(RESULTS)/run/relevance/sessions.txt" --out "$(RESULTS)/run/relevance/relevant.json"
+	uv run ajoa-kit persist "$(RESULTS)/run/relevance/relevant.json" --merge
 
 probe: ## Probe candidate slugs across ATS platforms (set POLYFETCH_DIR)
 	uv run ajoa-kit probe
@@ -129,11 +133,11 @@ preview: ## Serve the dashboard locally with real trends in a throwaway copy (ui
 	uv run python scripts/build_ui_companies.py "$$site/public/data/companies.json"
 	# Local per-company hiring detail (plan 006): copy the git-ignored results/ series into the
 	# throwaway bundle ONLY (business data; gh-pages never bundles it, boundary guard forbids the branch).
-	if [ -f results/hiring-companies.ndjson ]; then
-		cp results/hiring-companies.ndjson "$$site/public/data/hiring-companies.ndjson"
-		echo "preview: bundled local per-company hiring ($$(wc -l < results/hiring-companies.ndjson) weeks)"
+	if [ -f "$(RESULTS)/hiring-companies.ndjson" ]; then
+		cp "$(RESULTS)/hiring-companies.ndjson" "$$site/public/data/hiring-companies.ndjson"
+		echo "preview: bundled local per-company hiring ($$(wc -l < "$(RESULTS)/hiring-companies.ndjson") weeks)"
 	else
-		echo "preview: no results/hiring-companies.ndjson (run: uv run ajoa-kit companies-snapshot)"
+		echo "preview: no $(RESULTS)/hiring-companies.ndjson (run: uv run ajoa-kit companies-snapshot)"
 	fi
 	echo "serving $$site -> http://localhost:$${PORT:-8000}/"
 	uv run python -m http.server "$${PORT:-8000}" --directory "$$site"

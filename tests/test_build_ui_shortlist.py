@@ -22,6 +22,8 @@ from build_ui_shortlist import aggregate
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    import pytest
+
 
 def _lane_glob(root: Path, lanes: Mapping[str, list[dict]]) -> str:
     """Write ``<root>/results/<lane>/shortlist.json`` per lane, return the matching glob."""
@@ -86,3 +88,15 @@ def test_aggregate_sinks_unusable_scores_and_still_drops_stale(tmp_path: Path) -
     out = aggregate(results_glob)
 
     assert [it["id"] for it in out] == ["ml-real", "no-score", "null-score", "text-score"]
+
+
+def test_aggregate_default_reads_the_configured_results_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The real results dir can live outside the repo (AJOA_RESULTS_DIR). A default that ignored it
+    # found no shortlist and silently showed the synthetic demo instead of the real rows.
+    _lane_glob(tmp_path, {"ml": [{"id": "ml-real", "score": 4}]})
+    monkeypatch.setenv("AJOA_RESULTS_DIR", str(tmp_path / "results"))
+    monkeypatch.chdir(tmp_path.parent)
+
+    assert [it["id"] for it in aggregate()] == ["ml-real"]

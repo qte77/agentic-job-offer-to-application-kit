@@ -2,11 +2,12 @@
 # Stage-2 relevance screen as detached headless `claude -p` slices (#342). Run after `make chunk`;
 # collect with `make relevance_collect`. Launch it detached so it outlives the Claude session:
 #
-#   setsid nohup scripts/relevance_headless.sh > results/run/relevance/run.log 2>&1 < /dev/null &
+#   make relevance_headless   (logs to <results dir>/run/relevance/run.log)
 #
 # Every slice gets a fresh --session-id, written to $OUT/sessions.txt BEFORE it starts, so a slice
 # that dies (container stop, the -p background wait limit) still leaves a findable workflow journal.
-# Logs stay under results/ (git-ignored) because /tmp is wiped when the container restarts.
+# Logs stay in the results dir (scripts/results_dir.sh) because /tmp is wiped when the container
+# restarts.
 #
 # Env: SLICES (default 4) splits all batches evenly; RANGES="start:limit ..." runs exactly those
 # (the form `make relevance_collect` prints for gaps). MAX_AGENTS concurrent agents per slice
@@ -14,13 +15,14 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" # repo root
 cd "$HERE"
-OUT=results/run/relevance
+RESULTS="$(scripts/results_dir.sh)"
+OUT="$RESULTS/run/relevance"
 SLICES="${SLICES:-4}"
 MAX_AGENTS="${MAX_AGENTS:-4}"
 MIN_FREE_MB="${MIN_FREE_MB:-1500}"
 mkdir -p "$OUT"
 
-N=$(python3 -I -c "import json; print(json.load(open('results/batches/manifest.json'))['batch_count'])")
+N=$(python3 -I -c "import json, sys; print(json.load(open(sys.argv[1]))['batch_count'])" "$RESULTS/batches/manifest.json")
 if [[ -z "${RANGES:-}" ]]; then
   # A full run starts a fresh sessions file (an older one would mix in another chunk's batches);
   # a RANGES gap re-run appends to the current one.
@@ -45,17 +47,18 @@ for r in $RANGES; do
   args=$(python3 -I -c "
 import json, sys
 out = sys.argv[4]
-print(json.dumps({'rootDir': '.', 'batchCount': int(sys.argv[1]), 'startBatch': int(sys.argv[2]),
+print(json.dumps({'rootDir': '.', 'resultsDir': sys.argv[5], 'batchCount': int(sys.argv[1]), 'startBatch': int(sys.argv[2]),
   'limitBatches': int(sys.argv[3]), 'lanes': json.load(open(f'{out}/lanes.json')),
   'location': json.load(open(f'{out}/location.json')), 'tenure': json.load(open(f'{out}/tenure.json'))}))
-" "$N" "$start" "$limit" "$OUT")
+" "$N" "$start" "$limit" "$OUT" "$RESULTS")
   # -p stops background workflows 10 min after its last turn unless this ceiling is 0.
   # Read-only on purpose: the screen only reads batches; write access let agents drop scratch
   # files (with personal data) into the repo root. Results come back via the workflow journal.
+  # --add-dir lets the agents read a results dir that lives outside the repo (AJOA_RESULTS_DIR).
   CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS="$MAX_AGENTS" \
     claude -p --session-id "$sid" \
     "Call the Workflow tool with scriptPath '$HERE/.claude/workflows/cc-workflow-relevance.js' and args $args. Wait for it to finish, then reply with only: done" \
-    --allowedTools "Workflow" "Read" --output-format json \
+    --allowedTools "Workflow" "Read" --add-dir "$RESULTS" --output-format json \
     > "$OUT/slice-$start.json" 2> "$OUT/slice-$start.err" &
   echo "$(date -u +%FT%TZ) slice $sid: batches $start..$((start + limit - 1)) of $N (${free} MB free)"
 done

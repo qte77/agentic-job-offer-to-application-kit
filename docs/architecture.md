@@ -262,6 +262,9 @@ single source of truth that AGENTS.md, README.md, and SECURITY.md link to:
   `hiring-companies.ndjson` series and the discovery outputs `emerging-companies.json` (#292),
   `yc-jobs.json` (public YC JDs) and `emerging-slugs.json` (first-party ATS-slug leads, ADR-0004
   Phase 2) are likewise business data, never a CI artifact or branch.
+  `results/` is the default location; set `AJOA_RESULTS_DIR` to keep this data in a separate,
+  private place outside the kit repo, so the repo holds code and the data has its own home
+  ([CONTRIBUTING §Environment](../CONTRIBUTING.md#environment)).
 - `public-data/` — the **PII-free** publishable aggregates only (`trends{,-daily,-monthly}.ndjson`,
   keyword `{week,counts}`; `hiring-{weekly,daily,monthly}.ndjson`, geo-by-field hiring `{week,counts}`
   with **no company names**); git-ignored, generated (#210). The one place anything crosses to the
