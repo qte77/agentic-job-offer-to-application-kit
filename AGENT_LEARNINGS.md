@@ -153,7 +153,8 @@ with that line. Before saving a pack from an older run, still check that the CV 
 session that runs them. Phrases from there reappear in pack text: "check with the owner", "you
 asked", and, on 2026-12-04, a memory note meant only for the session, restated in two packs as
 advice to the reader. A regex check before saving caught one of the two; the other used different
-words and was found only by a scan of all packs afterwards.
+words and was found only by a scan of all packs afterwards. On 2026-12-05 a tailor run restated a
+message the owner had sent to the session mid-run; the pre-save strip removed it.
 
 **Fix:** Before saving a pack, scan every string field of the result (nested fields too) for
 session wording and for any fact the owner asked to keep out of applications. After a batch of

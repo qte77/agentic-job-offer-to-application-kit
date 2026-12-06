@@ -21,9 +21,10 @@
 - **Owner gates:** which offers still to tailor. On 2026-12-04 every live score-5 offer from that
   day's screen got a pack (the last 8 were tailored that day), plus a hand-picked set of score-4
   offers. A pack costs roughly 290-330k tokens (measured 2026-11-23); the 2026-12-04 runs used about
-  200-220k sub-agent tokens each (pack-plan still lists the two Baseten offers, whose stored ids are
-  shortened; both have packs). The owner chose (2026-10-21) to switch Jev on at 0.25 rather than
-  wait for per-lane questions. Keys are in `.env`: `TYPESAFE_API_KEY`, `CLOUDFLARE_API_TOKEN`,
+  200-220k sub-agent tokens each. On 2026-12-06 the 10 shortened ids left in the scored list and
+  shortlists (2 Back Market, 8 Baseten) were rewritten to their full ids, so `pack-plan` now counts
+  the two Baseten offers that already have packs as packed. The owner chose (2026-10-21) to switch
+  Jev on at 0.25 rather than wait for per-lane questions. Keys are in `.env`: `TYPESAFE_API_KEY`, `CLOUDFLARE_API_TOKEN`,
   `CLOUDFLARE_ACCOUNT_ID`.
 - **Watch-outs:**
   - A workflow resume only works inside the Claude Code session that started it.
