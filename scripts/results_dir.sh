@@ -6,9 +6,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" # repo root
 dir="${AJOA_RESULTS_DIR:-}"
 if [[ -z "$dir" && -f "$HERE/.env" ]]; then
-  dir="$(sed -n 's/^AJOA_RESULTS_DIR=//p' "$HERE/.env" | tail -n 1)"
-  dir="${dir%\"}"
-  dir="${dir#\"}"
+  # Plain or `export`-prefixed KEY=value, optionally quoted; no inline comments.
+  dir="$(sed -n 's/^\(export \)\{0,1\}AJOA_RESULTS_DIR=//p' "$HERE/.env" | tail -n 1 | tr -d '\r')"
+  dir="${dir%[\"\']}"
+  dir="${dir#[\"\']}"
 fi
 dir="${dir:-results}"
 [[ "$dir" == /* ]] || dir="$HERE/$dir"
