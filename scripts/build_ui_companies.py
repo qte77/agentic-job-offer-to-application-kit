@@ -15,10 +15,16 @@ import pathlib
 import sys
 
 from ajoa_kit.companies import aggregate_companies
+from ajoa_kit.settings import AppSettings
 
 
-def lane_by_id(results_glob: str = "results/*/shortlist.json") -> dict[str, str]:
-    """Map JD id -> scored ``best_lane`` from the non-stale shortlist rows (refines the field)."""
+def lane_by_id(results_glob: str | None = None) -> dict[str, str]:
+    """Map JD id -> scored ``best_lane`` from the non-stale shortlist rows (refines the field).
+
+    ``results_glob`` defaults to the shortlists under the ``AppSettings`` results dir.
+    """
+    if results_glob is None:
+        results_glob = str(AppSettings().results_dir / "*" / "shortlist.json")
     out: dict[str, str] = {}
     for path in sorted(glob.glob(results_glob)):
         for item in json.loads(pathlib.Path(path).read_text()):
@@ -30,8 +36,8 @@ def lane_by_id(results_glob: str = "results/*/shortlist.json") -> dict[str, str]
     return out
 
 
-def main(out_path: str, corpus_path: str = "results/corpus.json") -> None:
-    corpus_file = pathlib.Path(corpus_path)
+def main(out_path: str, corpus_path: str | None = None) -> None:
+    corpus_file = pathlib.Path(corpus_path or AppSettings().results_dir / "corpus.json")
     corpus = json.loads(corpus_file.read_text()) if corpus_file.exists() else []
     rows = aggregate_companies(corpus, lane_by_id=lane_by_id()) if corpus else []
     if rows:
@@ -47,7 +53,7 @@ def main(out_path: str, corpus_path: str = "results/corpus.json") -> None:
         # site) rather than nothing, so `fetch("public/data/companies.json")` never 404s
         # (`loadRealCompanies` already handles a rows-less payload; arc-011 Slice D).
         pathlib.Path(out_path).write_text("[]")
-        msg = "preview: no corpus (results/corpus.json) -> bundled empty companies.json"
+        msg = f"preview: no corpus ({corpus_file}) -> bundled empty companies.json"
     sys.stdout.write(msg + "\n")
 
 

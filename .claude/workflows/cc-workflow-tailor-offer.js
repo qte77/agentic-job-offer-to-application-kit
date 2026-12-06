@@ -7,6 +7,7 @@
 //
 //   Workflow({ scriptPath: '.claude/workflows/cc-workflow-tailor-offer.js', args: {
 //     rootDir: '.',              // repo root holding results/ (override for an alt workspace)
+//     resultsDir: '<path>',      // optional — the results dir itself (default `${rootDir}/results`)
 //     lane:    'engineering',    // REQUIRED — which results/<lane>/shortlist.json to read
 //     offerId: 'ashby:acme:101', // REQUIRED — the shortlist entry id to tailor
 //     style:   { cv, coverLetter }, // optional — writing-style directives (#16); generate with
@@ -51,6 +52,8 @@ export const meta = {
 // --- config (override via args) -------------------------------------------------------
 const cfg = typeof args === 'string' ? JSON.parse(args) : (args && typeof args === 'object' ? args : {})
 const rootDir = cfg.rootDir || '.'
+// The results dir; set it when the data lives outside the repo (the AJOA_RESULTS_DIR path).
+const resultsDir = cfg.resultsDir || `${rootDir}/results`
 const lane = cfg.lane
 const offerId = cfg.offerId
 // Optional writing-style directives, keyed { cv, coverLetter } (from `ajoa-kit style --json`, #16).
@@ -72,9 +75,9 @@ if (!offerId) throw new Error('args.offerId required (the shortlist entry id to 
 // that file failed here with "agent type 'jd-reader' not found"; if you see that, start a new session.
 const READER = 'jd-reader'
 
-const SHORTLIST_PATH = `${rootDir}/results/${lane}/shortlist.json`
-const JOBS_PATH = `${rootDir}/results/jobs-raw.json`
-const LIBRARY_PATH = `${rootDir}/results/evidence-library.json`
+const SHORTLIST_PATH = `${resultsDir}/${lane}/shortlist.json`
+const JOBS_PATH = `${resultsDir}/jobs-raw.json`
+const LIBRARY_PATH = `${resultsDir}/evidence-library.json`
 
 // Where every agent finds its inputs (each reads with the Read tool; the script passes paths).
 const SOURCES = `INPUTS (read each with the Read tool):

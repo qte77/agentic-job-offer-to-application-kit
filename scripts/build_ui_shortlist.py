@@ -15,6 +15,7 @@ import pathlib
 import sys
 
 from ajoa_kit.persist_offer import attach_tailor_docs
+from ajoa_kit.settings import AppSettings
 
 
 def _score_key(item: dict) -> float:
@@ -29,7 +30,7 @@ def _score_key(item: dict) -> float:
     return float(score)
 
 
-def aggregate(results_glob: str = "results/*/shortlist.json") -> list[dict]:
+def aggregate(results_glob: str | None = None) -> list[dict]:
     """Flatten per-lane shortlist arrays into one list, ordered by ``score`` descending.
 
     Rows are collected in source-path order and then **stably** re-ordered by score, so equal-score
@@ -44,7 +45,13 @@ def aggregate(results_glob: str = "results/*/shortlist.json") -> list[dict]:
 
     Skips entries the refresh sweep flagged ``stale`` (#214) so the dashboard never shows a
     filled/closed offer; the flagged row stays in ``results/<lane>/shortlist.json`` (audit trail).
+
+    ``results_glob`` defaults to ``<results dir>/*/shortlist.json``, the results dir resolved by
+    :class:`ajoa_kit.settings.AppSettings` (``AJOA_RESULTS_DIR``), so data kept outside the repo is
+    found.
     """
+    if results_glob is None:
+        results_glob = str(AppSettings().results_dir / "*" / "shortlist.json")
     items = [
         item
         for path in sorted(glob.glob(results_glob))
@@ -58,11 +65,11 @@ def aggregate(results_glob: str = "results/*/shortlist.json") -> list[dict]:
 def main(out_path: str) -> None:
     items = aggregate()
     if items:
-        attach_tailor_docs(items, pathlib.Path("results"))
+        attach_tailor_docs(items, AppSettings().results_dir)
         pathlib.Path(out_path).write_text(json.dumps(items))
         msg = f"preview: bundled {len(items)} real shortlist rows -> {out_path}"
     else:
-        msg = "preview: no real shortlist (results/*/shortlist.json) -> synthetic demo"
+        msg = "preview: no real shortlist (<results dir>/*/shortlist.json) -> synthetic demo"
     sys.stdout.write(msg + "\n")
 
 

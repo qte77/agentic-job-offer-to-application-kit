@@ -7,6 +7,7 @@
 //
 //   Workflow({ scriptPath: '.claude/workflows/cc-workflow-relevance.js', args: {
 //     rootDir:     '.',     // repo root holding results/batches/ + results/evidence-library.json
+//     resultsDir:  '<path>', // optional — the results dir itself (default `${rootDir}/results`)
 //     batchCount:  N,       // REQUIRED — results/batches/manifest.json .batch_count
 //     limitBatches: K,      // optional — sample the first K batches (dry run)
 //     startBatch:  S,       // optional — begin at batch S (default 0); with limitBatches, screens
@@ -38,14 +39,16 @@ export const meta = {
 // --- config (override via args) -------------------------------------------------------
 const cfg = typeof args === 'string' ? JSON.parse(args) : (args && typeof args === 'object' ? args : {})
 const rootDir = cfg.rootDir || '.'
-const dir = cfg.batchDir || `${rootDir}/results/batches`
+// The results dir; set it when the data lives outside the repo (the AJOA_RESULTS_DIR path).
+const resultsDir = cfg.resultsDir || `${rootDir}/results`
+const dir = cfg.batchDir || `${resultsDir}/batches`
 const batchCount = cfg.batchCount // REQUIRED: read results/batches/manifest.json before invoking
 const start = cfg.startBatch || 0
 const end = cfg.limitBatches ? Math.min(start + cfg.limitBatches, batchCount) : batchCount
 
 // Candidate brief: by default each gate agent READS the Stage-1 evidence library itself.
 // Pass `library` (parsed evidence-library.json or a compact brief) to inline it instead.
-const LIBRARY_PATH = cfg.libraryPath || `${rootDir}/results/evidence-library.json`
+const LIBRARY_PATH = cfg.libraryPath || `${resultsDir}/evidence-library.json`
 const LIBRARY_INLINE = cfg.library || null
 
 // Candidate location policy — ADVISORY: it annotates deal_breaker, and never drops or rescores a
