@@ -34,9 +34,9 @@
     less.
   - Since #556 the results data can live outside the repo (`AJOA_RESULTS_DIR`). Pass the same path
     to the workflows as `resultsDir`. Workflow agents can read it both in-session (checked
-    2026-12-06) and in a `claude -p` slice with the `make relevance_headless` flags (checked
-    2026-12-07, a one-agent probe). The headless probe also read it without `--add-dir`, because
-    the `Read` allow rule is not path-scoped; the flag stays as the explicit grant.
+    2026-12-06) and in a headless `claude -p` run with `--allowedTools "Workflow" "Read"` and
+    `--add-dir` (checked 2026-12-07, a one-agent probe). The probe also read it without
+    `--add-dir` (cause not investigated); the flag stays as the explicit grant.
 
 ## Source map
 
