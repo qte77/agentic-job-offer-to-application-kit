@@ -68,17 +68,17 @@ docs_lint: ## Markdown lint + link check (local)
 
 # MARK: Pipeline
 
-ingest: ## Ingest JDs into results/jobs-raw.json (set POLYFETCH_DIR)
+ingest: ## Ingest JDs into <results dir>/jobs-raw.json (set POLYFETCH_DIR)
 	scripts/ingest.sh
 
-chunk: ## Batch the ingested corpus into results/batches/
+chunk: ## Batch the ingested corpus into <results dir>/batches/
 	uv run ajoa-kit chunk
 
 persist: ## Persist a relevance result: make persist FILE=<output.json>
 	test -n "$(FILE)" || { echo "usage: make persist FILE=<workflow-output.json>"; exit 2; }
 	uv run ajoa-kit persist "$(FILE)"
 
-relevance_headless: ## Screen results/batches/ as detached `claude -p` slices (SLICES=4 or RANGES="s:n ..."); log in results/run/relevance/
+relevance_headless: ## Screen <results dir>/batches/ as detached `claude -p` slices (SLICES=4 or RANGES="s:n ..."); log in <results dir>/run/relevance/
 	mkdir -p "$(RESULTS)/run/relevance"
 	setsid nohup scripts/relevance_headless.sh >> "$(RESULTS)/run/relevance/run.log" 2>&1 < /dev/null &
 	echo "started detached; follow $(RESULTS)/run/relevance/run.log, then run: make relevance_collect"

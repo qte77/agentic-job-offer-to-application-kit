@@ -54,6 +54,7 @@ Workflow({ scriptPath: ".claude/workflows/cc-workflow-evidence-library.js",
            args: { workspaceRoot: "/path/to/portfolio", account: "you" } })
 
 # Stage 2 (per search) — ingest -> chunk -> relevance -> persist:
+# (with AJOA_RESULTS_DIR set, `results/` means that dir; pass it to the workflows as `resultsDir`)
 POLYFETCH_DIR=../polyfetch-scrape make ingest        # -> results/jobs-raw.json
 make chunk                                           # -> results/batches/ (+ manifest.json)
 # relevance: batchCount = results/batches/manifest.json .batch_count; save the result, then persist:
