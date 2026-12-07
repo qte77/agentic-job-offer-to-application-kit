@@ -32,6 +32,10 @@
     `CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS` (1-256), set before the session or process starts.
   - Each workflow agent carries roughly 50k tokens of fixed context, so fewer, larger batches cost
     less.
+  - Since #556 the results data can live outside the repo (`AJOA_RESULTS_DIR`). Pass the same path
+    to the workflows as `resultsDir`. In-session workflow agents can read it (checked 2026-12-06);
+    whether `--add-dir` in `make relevance_headless` reaches the workflow agents of a `claude -p`
+    slice is not yet tested.
 
 ## Source map
 
