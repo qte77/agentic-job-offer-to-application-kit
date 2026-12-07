@@ -33,9 +33,10 @@
   - Each workflow agent carries roughly 50k tokens of fixed context, so fewer, larger batches cost
     less.
   - Since #556 the results data can live outside the repo (`AJOA_RESULTS_DIR`). Pass the same path
-    to the workflows as `resultsDir`. In-session workflow agents can read it (checked 2026-12-06);
-    whether `--add-dir` in `make relevance_headless` reaches the workflow agents of a `claude -p`
-    slice is not yet tested.
+    to the workflows as `resultsDir`. Workflow agents can read it both in-session (checked
+    2026-12-06) and in a headless `claude -p` run with `--allowedTools "Workflow" "Read"` and
+    `--add-dir` (checked 2026-12-07, a one-agent probe). The probe also read it without
+    `--add-dir` (cause not investigated); the flag stays as the explicit grant.
 
 ## Source map
 

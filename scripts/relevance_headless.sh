@@ -54,7 +54,8 @@ print(json.dumps({'rootDir': '.', 'resultsDir': sys.argv[5], 'batchCount': int(s
   # -p stops background workflows 10 min after its last turn unless this ceiling is 0.
   # Read-only on purpose: the screen only reads batches; write access let agents drop scratch
   # files (with personal data) into the repo root. Results come back via the workflow journal.
-  # --add-dir lets the agents read a results dir that lives outside the repo (AJOA_RESULTS_DIR).
+  # --add-dir grants the results dir when it lives outside the repo (AJOA_RESULTS_DIR). Checked
+  # 2026-12-07: a one-agent probe also read it without the flag (cause not investigated).
   CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS="$MAX_AGENTS" \
     claude -p --session-id "$sid" \
     "Call the Workflow tool with scriptPath '$HERE/.claude/workflows/cc-workflow-relevance.js' and args $args. Wait for it to finish, then reply with only: done" \
