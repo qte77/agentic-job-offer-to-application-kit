@@ -1,21 +1,17 @@
 ---
-# uv ecosystem variant (adopted from qte77/repo-baseline), with grouped updates so
+# uv ecosystem variant (adopted from the org baseline template), with grouped updates so
 # related bumps land in a single PR per ecosystem instead of one PR per dependency.
-# Major bumps get their own group, separate from minor/patch: a bad major (e.g. #279/#288's
-# complexipy 5->6) previously blocked the whole ecosystem group and couldn't be cherry-picked out.
+# Majors are in the same group. If one blocks the PR (as complexipy 5->6 did in #279/#288), give
+# that dependency an `ignore` rule with its reason, so the rest of the group can merge.
 version: 2
 updates:
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     groups:
       python-deps:
         patterns: ["*"]
-        update-types: ["minor", "patch"]
-      python-deps-major:
-        patterns: ["*"]
-        update-types: ["major"]
     commit-message:
       prefix: "chore(deps)"
     labels:
@@ -24,14 +20,10 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     groups:
       github-actions:
         patterns: ["*"]
-        update-types: ["minor", "patch"]
-      github-actions-major:
-        patterns: ["*"]
-        update-types: ["major"]
     commit-message:
       prefix: "chore(ci)"
     labels:
