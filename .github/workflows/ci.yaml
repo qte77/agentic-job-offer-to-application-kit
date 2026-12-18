@@ -2,10 +2,11 @@
 name: CI
 
 # Docs-only changes skip this workflow (the lint-md-links workflow still runs on
-# them). Safe because no status check is branch-protection-required, so a skipped
-# job never leaves a PR "pending". Keep this list in sync with codeql.yaml.
+# them). Safe because no job of this workflow is a required check (only CodeFactor
+# is), so a skipped job never leaves a PR "pending". Keep this list in sync with codeql.yaml.
 on:
   push:
+    branches: [main]
     paths-ignore:
       - 'docs/**'
       - 'changelog.d/**'
