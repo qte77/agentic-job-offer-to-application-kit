@@ -114,7 +114,8 @@ Classify every candidate source into one of three tiers. Only **OK** sources shi
     (`/feeds/projects/int-international.xml` on .com, `/feeds/projekte/int-international.xml` on .de)
     both answer 404, no API was found, and the German terms (December 2018) limit use to the user's
     own purposes (§4(5)) and bar trading in or commercially reprocessing the information (§11(2)).
-    The terms have no clause on bots or scraping. Revisit if a feed answers or the operator agrees.
+    The terms have no clause on bots or scraping. Single ads can be captured by hand (see below).
+    Revisit if a feed answers or the operator agrees.
   - **hays.de** — BLOCKED, paste-only. The terms of use (1 November 2024, section I.3) bar collecting
     or extracting data from the services. They define the user as a registered visitor, so the reach
     for other visitors is unclear; the stricter reading applies. `robots.txt` leaves `/jobsuche/` open.
@@ -122,7 +123,8 @@ Classify every candidate source into one of three tiers. Only **OK** sources shi
     (3 August 2026) bar scraping and automating the site.
   - **Fiverr** — BLOCKED. `robots.txt` disallows `/search/`, and its sitemaps name seller offers, not
     client job ads. The terms page answered 403, so **the terms are unverified**.
-  - **Outlier** — BLOCKED. It lists its own AI-training contractor tasks, not employer postings.
+  - **Outlier** — BLOCKED. It lists its own AI-training contractor tasks, not employer postings, and no
+    public listings API was found.
 
 ### Hand capture is bounded by conduct, not by destination
 
