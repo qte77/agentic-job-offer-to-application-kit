@@ -155,7 +155,7 @@ search pages as long as all of these hold:
   project pages are not opened.
 - **No workaround.** Plain HTTP only, with a User-Agent that names a script, not a browser. A refusal
   is reported as a failed search, never retried with a browser or a disguised client. The same limits
-  hold for its `robots.txt` request, and redirects are not followed.
+  hold for its `robots.txt` request. A redirect from the search page is not followed.
 - **Private use.** Ads and their trend stay in `results/freelance/`, apart from the normal corpus, and
   are never published, not even as counts; the commands that write `public-data/` skip them. The name
   of the person who posted an ad is not stored.
