@@ -119,6 +119,17 @@ def test_rss_normalizes_and_canonicalizes_url(monkeypatch: pytest.MonkeyPatch) -
     assert r["company"] == ""  # unknown feed convention -> no guessed employer
 
 
+def test_rss_keeps_the_job_type_so_contract_roles_stay_visible(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    typed = RSS_XML.replace(b"<title>", b"<type> Contract </type><title>", 1)
+    feed = {"source": "weworkremotely", "url": "https://ex.co/rss"}
+    monkeypatch.setattr(sources, "get_bytes", lambda _url: (typed, "httpx"))
+    assert next(iter(sources.from_rss(feed)))["department"] == "Contract"
+    monkeypatch.setattr(sources, "get_bytes", lambda _url: (RSS_XML, "httpx"))
+    assert next(iter(sources.from_rss(feed)))["department"] == ""  # feeds without a type
+
+
 def test_rss_recovers_company_from_the_item_title(monkeypatch: pytest.MonkeyPatch) -> None:
     """The employer lives only in the title; `title` itself must survive verbatim.
 
