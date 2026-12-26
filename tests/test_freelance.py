@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+import sys
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import pytest
 from pydantic import ValidationError
 
-from ajoa_kit import freelance
+from ajoa_kit import companies_trend, freelance, polite, trend_snapshot
 from ajoa_kit.models import FreelanceConfig, FreelanceSearch
 
 if TYPE_CHECKING:
@@ -149,21 +150,54 @@ def test_one_failed_search_is_reported_and_total_failure_keeps_old_data(
     assert raw.read_text() == before
 
 
-def test_fetch_is_pinned_to_plain_http_and_surfaces_a_refusal(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # ADR-0002 exception: a refusal must never escalate to a browser or an impersonating client.
-    seen: dict[str, object] = {}
+def test_every_request_is_plain_single_try_and_honest(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ADR-0002 exception, checked at the fetch library: robots.txt has to obey the same limits.
+    seen: list[tuple[str, dict[str, Any]]] = []
 
-    def refuse(url: str, **kwargs: object) -> SimpleNamespace:
-        seen.update(kwargs, url=url)
-        return SimpleNamespace(status=403, body=b"")
+    def fetch(url: str, **kwargs: Any) -> SimpleNamespace:  # noqa: ANN401
+        seen.append((url, kwargs))
+        return SimpleNamespace(status=200 if url.endswith("robots.txt") else 302, body=b"")
 
-    monkeypatch.setattr(freelance, "polite_fetch", refuse)
-    with pytest.raises(OSError, match="403"):
+    stub = SimpleNamespace(fetch=fetch, RetryPolicy=SimpleNamespace)
+    monkeypatch.setitem(sys.modules, "polyfetch_scrape", stub)
+    monkeypatch.setattr(polite, "_ROBOTS", {})
+    monkeypatch.setattr(polite, "_LAST", {})
+    monkeypatch.setattr(polite.time, "sleep", lambda _s: None)
+    with pytest.raises(OSError, match="302"):
         freelance._fetch(SEARCH)
-    assert seen == {
-        "url": freelance.search_url(SEARCH),
-        "tier": "httpx",
-        "headers": {"User-Agent": "python-httpx"},
-    }
+    urls = [u for u, _ in seen]
+    assert urls == ["https://www.freelancermap.com/robots.txt", freelance.search_url(SEARCH)]
+    for _, kwargs in seen:
+        assert kwargs["tier"] == "httpx"
+        assert kwargs["retry"].max_attempts == 1
+        assert kwargs["headers"] == {"User-Agent": "python-httpx"}
+    assert seen[1][1]["follow_redirects"] is False
+
+
+def test_trend_counts_a_keyword_inside_a_longer_search_word(
+    dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, results = dirs
+    _write_config(
+        config, {"site": "com", "query": "azure architect"}, {"site": "com", "query": "azure"}
+    )
+    page = _page(_project(title="Azure Architect", description="Plan the move"))
+    monkeypatch.setattr(freelance, "_fetch", lambda _s: page)
+    freelance.main(today="2026-12-26")
+    week = json.loads((results / "freelance" / "trends.ndjson").read_text())
+    assert week["counts"]["azure"] == 1
+    assert week["counts"]["azure architect"] == 1
+
+
+def test_publishing_commands_skip_freelance_ads_when_pointed_at_their_folder(
+    dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config, results = dirs
+    _write_config(config, {"site": "com", "query": "azure"})
+    monkeypatch.setattr(freelance, "_fetch", lambda _s: _page(_project()))
+    freelance.main(today="2026-12-26")
+    monkeypatch.setenv("AJOA_RESULTS_DIR", str(results / "freelance"))
+    monkeypatch.setenv("AJOA_PUBLIC_DATA_DIR", str(tmp_path / "public"))
+    trend_snapshot.main()
+    companies_trend.main()
+    assert not list((tmp_path / "public").glob("*.ndjson"))

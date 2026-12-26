@@ -96,8 +96,16 @@ def parse_projects(html: str, search: FreelanceSearch) -> list[dict[str, Any]]:
 
 
 def _fetch(search: FreelanceSearch) -> str:
-    """GET one results page with plain HTTP; a refusal surfaces instead of escalating (ADR-0002)."""
-    r = polite_fetch(search_url(search), tier="httpx", headers=_HEADERS)
+    """GET one results page: plain HTTP, one attempt, no redirect followed (ADR-0002)."""
+    from polyfetch_scrape import RetryPolicy  # pyright: ignore[reportMissingImports]
+
+    r = polite_fetch(
+        search_url(search),
+        tier="httpx",
+        headers=_HEADERS,
+        retry=RetryPolicy(max_attempts=1),
+        follow_redirects=False,  # a redirect target would skip the robots.txt check
+    )
     if r.status != 200:
         raise OSError(f"HTTP {r.status}")
     return r.body.decode("utf-8", "replace")
@@ -119,11 +127,12 @@ def _collect(config: FreelanceConfig) -> tuple[list[dict[str, Any]], int]:
 def _render_trend(corpus: list[dict[str, Any]], config: FreelanceConfig, config_dir: Path) -> str:
     """Weekly counts of the kit keywords plus the search words, by posting date, as NDJSON."""
     interest, title_roles = load_keywords(config_dir)
-    words = {s.query.lower() for s in config.freelancermap}
-    # Longest first: the pattern takes the first match, so "microsoft 365" must precede "microsoft".
-    terms = sorted({*interest, *words}, key=lambda t: (-len(t), t))
-    pattern, _ = build_patterns(terms, title_roles)
-    weeks, _ = bucket_by_week(corpus, pattern)
+    weeks, _ = bucket_by_week(corpus, build_patterns(interest, title_roles)[0])
+    # One pass per search word: in a shared pattern "azure architect" would swallow "azure".
+    for word in {s.query.lower() for s in config.freelancermap}:
+        hits, _ = bucket_by_week(corpus, build_patterns([word], title_roles)[0])
+        for week, counts in hits.items():
+            weeks.setdefault(week, {}).update(counts)
     return "".join(
         WeekCounts(week=w, counts=c).model_dump_json() + "\n" for w, c in sorted(weeks.items())
     )

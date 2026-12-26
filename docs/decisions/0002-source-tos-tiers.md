@@ -150,13 +150,15 @@ search pages as long as all of these hold:
 
 - **Off by default.** It runs only when the git-ignored `config/freelance.json` lists searches.
   Nothing ships in `feeds` / `ats` / `aggregators`, and no scheduled job runs it.
-- **Few reads.** One page per search and at most 20 searches a run, with `robots.txt` obeyed and
+- **Few reads.** One request per search, no retry, and at most 20 searches a run, with `robots.txt` obeyed and
   requests spaced like every other fetch. The search page already embeds the full ad text, so
   project pages are not opened.
 - **No workaround.** Plain HTTP only, with a User-Agent that names a script, not a browser. A refusal
-  is reported as a failed search, never retried with a browser or a disguised client.
+  is reported as a failed search, never retried with a browser or a disguised client. The same limits
+  hold for its `robots.txt` request, and redirects are not followed.
 - **Private use.** Ads and their trend stay in `results/freelance/`, apart from the normal corpus, and
-  are never published, not even as counts. The name of the person who posted an ad is not stored.
+  are never published, not even as counts; the commands that write `public-data/` skip them. The name
+  of the person who posted an ad is not stored.
 
 The source stays CAUTION. The exception does not carry over to another site; each needs its own
 entry here. It ends if the operator objects, the terms bar it, or `robots.txt` closes the path.

@@ -110,7 +110,8 @@ def main() -> None:
     if not corpus_path.is_file():
         print(f"no {corpus_path} yet — run ingest first; nothing to snapshot")
         return
-    jobs = json.loads(corpus_path.read_text())
+    # ADR-0002: freelancermap ads are never published, whatever AJOA_RESULTS_DIR points at.
+    jobs = [j for j in json.loads(corpus_path.read_text()) if j.get("source") != "freelancermap"]
     lanes: dict[str, str] = {}
     public = settings.public_data_dir
     public.mkdir(parents=True, exist_ok=True)

@@ -116,10 +116,21 @@ def _origin(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
-def _read_robots(origin: str, fetch: Callable[..., Response]) -> RobotsRules | None:
+def _robots_kwargs(kwargs: dict[str, object]) -> dict[str, object]:
+    """The caller's client limits that must hold for robots.txt too: tier, retry and User-Agent."""
+    out = {k: kwargs[k] for k in ("tier", "retry") if k in kwargs}
+    headers = kwargs.get("headers")
+    if isinstance(headers, dict) and "User-Agent" in headers:
+        out["headers"] = {"User-Agent": headers["User-Agent"]}
+    return out
+
+
+def _read_robots(
+    origin: str, fetch: Callable[..., Response], **kwargs: object
+) -> RobotsRules | None:
     """Parse ``origin``'s robots.txt; ``None`` when it is unreachable (5xx / network error)."""
     try:
-        r = fetch(f"{origin}/robots.txt", timeout=ROBOTS_TIMEOUT)
+        r = fetch(f"{origin}/robots.txt", timeout=ROBOTS_TIMEOUT, **kwargs)
     except Exception as exc:
         # polyfetch raises typed errors (AuthRequired, GoneError, ...) carrying `.status` for
         # terminal 4xx; those still mean "no robots.txt". Anything else is unreachable.
@@ -154,7 +165,7 @@ def polite_fetch(url: str, **kwargs: object) -> Response:
 
     origin = _origin(url)
     if origin not in _ROBOTS:
-        _ROBOTS[origin] = _read_robots(origin, fetch)
+        _ROBOTS[origin] = _read_robots(origin, fetch, **_robots_kwargs(kwargs))
     rp = _ROBOTS[origin]
     if rp is None:
         raise RobotsDisallowedError(f"robots.txt unreachable for {origin}; skipped")

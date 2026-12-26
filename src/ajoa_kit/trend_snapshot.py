@@ -301,6 +301,8 @@ def main() -> None:
     else:
         jobs = json.loads((results / "jobs-raw.json").read_text())
         date_of, dated_by = _posted_at, "posted_at"
+    # ADR-0002: freelancermap ads are never published, whatever AJOA_RESULTS_DIR points at.
+    jobs = [j for j in jobs if j.get("source") != "freelancermap"]
     interest, title_roles = load_keywords(settings.config_dir)
     pat_interest, _ = build_patterns(interest, title_roles)
     days, skipped = bucket_by_day(jobs, pat_interest, date_of=date_of)
