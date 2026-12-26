@@ -59,8 +59,8 @@ Build the evidence library once, upstream, via the Stage-1 Workflow
 
 ### Polyfetch venv-borrow
 
-The network-touching subcommands (`ingest`, `probe`, `refresh`, `verify-sources`, `discover`)
-lazy-import `polyfetch_scrape` and run inside the sibling
+The network-touching subcommands (`ingest`, `probe`, `refresh`, `verify-sources`, `discover`,
+`freelance`) lazy-import `polyfetch_scrape` and run inside the sibling
 [polyfetch-scrape](https://github.com/qte77/polyfetch-scrape) venv rather than this repo's.
 `scripts/ingest.sh` wraps the recipe for ingest; for the others run it directly:
 
@@ -101,6 +101,7 @@ ingest/chunk/persist ones). Most take a positional path or no args; the flags:
 | `trend-snapshot` | — (see [§Trends data branch](#trends-data-branch)) |
 | `companies-snapshot` | — company-hiring series: publishable geo-by-field + local per-company (see [§Trends data branch](#trends-data-branch)) |
 | `discover` | — reads the config `discovery` source (yc-oss) → emerging/hiring company signal in `results/emerging-companies.json` (local business data, never published; needs polyfetch env) (#292) |
+| `freelance` | — reads the freelancermap searches in the git-ignored `config/freelance.json`, one page each, into `results/freelance/` (`jobs-raw.json`, `corpus.json`, weekly `trends.ndjson`); never published, off when the file is absent. Format: `{"freelancermap": [{"site": "com", "query": "azure"}]}`, `site` is `de` (Germany, Austria, Switzerland) or `com` (elsewhere), at most 20 searches. Allowed only within the [ADR-0002 exception](docs/decisions/0002-source-tos-tiers.md#exception-the-private-freelancermap-reader-2026-12-26). To batch these ads for screening, run `chunk` with `AJOA_RESULTS_DIR` set to that folder · runs via the [venv-borrow](#polyfetch-venv-borrow) |
 | `status` | `<slug>` — set/read a local application-outcome status per offer · `--stage <applied/responded/interview/offer/rejected>` `--date <YYYY-MM-DD>` `--notes <text>` (#273) |
 | `decision-prefilter` | shadow-tests a decision-model pre-filter against the last relevance screen: scores a stratified sample (half kept, half dropped) with one "fits any lane?" question and prints recall of kept offers and the share of JDs a gate would drop, per threshold · `--backend jev\|clef` (default `jev`) · `--sample N` (default 500) · `--seed N` · writes `results/decision-prefilter/<backend>.jsonl` · sends the JD text and a short candidate summary to the chosen API · gates nothing yet |
 

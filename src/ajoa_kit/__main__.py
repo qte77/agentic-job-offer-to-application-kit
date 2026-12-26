@@ -214,6 +214,13 @@ def _discover_yc(args: argparse.Namespace) -> None:
     run(terms=terms, limit=args.limit)
 
 
+def _freelance(_args: argparse.Namespace) -> None:
+    """Read the private freelancermap searches into results/freelance/ (local-only)."""
+    from ajoa_kit.freelance import main as run
+
+    run()
+
+
 def _discover_slugs(args: argparse.Namespace) -> None:
     """Discover new first-party ATS slugs from startups.gallery into results/emerging-slugs.json."""
     from ajoa_kit.models import SgFilters
@@ -544,6 +551,14 @@ def main() -> None:
         help="Cap the number of companies followed (default: 0 = no cap).",
     )
     dyc.set_defaults(func=_discover_yc)
+
+    sub.add_parser(
+        "freelance",
+        help=(
+            "Read the freelancermap searches in config/freelance.json into results/freelance/ "
+            "(local, never published; off without that file). Requires polyfetch env."
+        ),
+    ).set_defaults(func=_freelance)
 
     dsg = sub.add_parser(
         "discover-slugs",

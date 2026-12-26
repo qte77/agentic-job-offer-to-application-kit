@@ -28,6 +28,10 @@ Beyond the seeded ATS/feeds, two read-only **discovery** adapters widen reach wi
 first-party ATS slugs to add to the seed (`results/emerging-slugs.json`) — both CAUTION-tier,
 public-GET-only, local-only (ADR-0004 Phase 2).
 
+For freelance projects, `ajoa-kit freelance` reads the freelancermap searches listed in the private
+`config/freelance.json` and keeps the ads and their weekly trend in `results/freelance/`, apart from
+the job corpus and never published (ADR-0002 exception).
+
 ## US3 — Keep my data private
 
 As a candidate, I want my evidence, inputs, and results kept out of git, so no personally identifiable

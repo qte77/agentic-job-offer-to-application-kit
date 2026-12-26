@@ -334,7 +334,8 @@ public branch (ADR-0001 PII). Revisit if dormancy becomes a real risk.
   (one OK-tier source, aggregate-only, never published — #292, ADR-0004); `ajoa-kit discover-yc` →
   public YC JDs from the yc-oss hiring feed (`results/yc-jobs.json`) + `ajoa-kit discover-slugs` →
   first-party ATS-slug leads from startups.gallery (`results/emerging-slugs.json`), both CAUTION-tier
-  read-only + local-only (ADR-0004 Phase 2);
+  read-only + local-only (ADR-0004 Phase 2); `ajoa-kit freelance` → private freelancermap searches with
+  their own corpus and trend in `results/freelance/` (off by default, never published, ADR-0002 exception);
   the reusable `run-with-keywords` workflow (#79); `ajoa-kit refresh` shortlist liveness sweep
   (#214 — corpus-delisted + URL re-probe, flag-`stale`-or-`--delete`); `ajoa-kit open-offers`
   (#417, plan 012) — tier 1 of a planned browser-assist arc: opens each selected shortlist offer's

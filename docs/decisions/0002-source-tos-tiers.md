@@ -114,8 +114,8 @@ Classify every candidate source into one of three tiers. Only **OK** sources shi
     (`/feeds/projects/int-international.xml` on .com, `/feeds/projekte/int-international.xml` on .de)
     both answer 404, no API was found, and the German terms (December 2018) limit use to the user's
     own purposes (§4(5)) and bar trading in or commercially reprocessing the information (§11(2)).
-    The terms have no clause on bots or scraping. Single ads can be captured by hand (see below).
-    Revisit if a feed answers or the operator agrees.
+    The terms have no clause on bots or scraping. Single ads can be captured by hand, and one
+    bounded private reader is allowed (both below). Revisit if a feed answers or the operator agrees.
   - **hays.de** — BLOCKED, paste-only. The terms of use (1 November 2024, section I.3) bar collecting
     or extracting data from the services. They define the user as a registered visitor, so the reach
     for other visitors is unclear; the stricter reading applies. `robots.txt` leaves `/jobsuche/` open.
@@ -141,6 +141,25 @@ to:
   path safe.
 
 The test is what was done to obtain the text, not which file it landed in.
+
+### Exception: the private freelancermap reader (2026-12-26)
+
+The repo owner approved one narrow exception to the recurring-capture rule above, for freelancermap
+only, and accepts that its terms are unclear on automated reading. `ajoa-kit freelance` may read its
+search pages as long as all of these hold:
+
+- **Off by default.** It runs only when the git-ignored `config/freelance.json` lists searches.
+  Nothing ships in `feeds` / `ats` / `aggregators`, and no scheduled job runs it.
+- **Few reads.** One page per search and at most 20 searches a run, with `robots.txt` obeyed and
+  requests spaced like every other fetch. The search page already embeds the full ad text, so
+  project pages are not opened.
+- **No workaround.** Plain HTTP only, with a User-Agent that names a script, not a browser. A refusal
+  is reported as a failed search, never retried with a browser or a disguised client.
+- **Private use.** Ads and their trend stay in `results/freelance/`, apart from the normal corpus, and
+  are never published, not even as counts. The name of the person who posted an ad is not stored.
+
+The source stays CAUTION. The exception does not carry over to another site; each needs its own
+entry here. It ends if the operator objects, the terms bar it, or `robots.txt` closes the path.
 
 ### Legal backbone
 

@@ -11,6 +11,8 @@ for the JD record stays a follow-up — Python-produced and Python-consumed, so 
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -375,3 +377,54 @@ class SgJob(BaseModel):
     heading: str = ""
     location: str = ""
     posted_at: str = ""
+
+
+class FreelanceSearch(BaseModel):
+    """One freelancermap search: ``de`` covers the DACH list, ``com`` the international one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    site: Literal["de", "com"]
+    query: str = Field(min_length=1)
+
+
+class FreelanceConfig(BaseModel):
+    """The private ``config/freelance.json``; absent or empty means the reader is off (ADR-0002).
+
+    The cap is the "limited reads" bound of the ADR-0002 exception: one page per search.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    freelancermap: list[FreelanceSearch] = Field(default=[], max_length=20)
+
+
+class FreelancermapCountry(BaseModel):
+    """Country block of a freelancermap project."""
+
+    name_en: str = Field(default="", alias="nameEn")
+
+
+class FreelancermapContract(BaseModel):
+    """Contract block of a freelancermap project (``contracting``, ``employee_leasing``, ...)."""
+
+    type: str | None = None
+    remote_in_percent: int | None = Field(default=None, alias="remoteInPercent")
+
+
+class FreelancermapProject(BaseModel):
+    """One project from a freelancermap search page.
+
+    Only these fields are read. The page also names the person who posted the project; those fields
+    are left out on purpose, so they never reach ``results/``.
+    """
+
+    id: int
+    slug: str
+    title: str
+    company: str | None = None
+    description: str | None = None
+    created: str | None = None
+    city: str | None = None
+    country: FreelancermapCountry | None = None
+    contract: FreelancermapContract | None = Field(default=None, alias="projectContractType")

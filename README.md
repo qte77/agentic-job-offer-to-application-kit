@@ -125,6 +125,9 @@ once installed — both run the LLM phases via the **Claude Code** Workflow tool
   (`results/yc-jobs.json`), and `ajoa-kit discover-slugs --location/--job-title/--company-name` mines
   startups.gallery for new first-party ATS slugs (`results/emerging-slugs.json`) to review before adding
   to your seed — both read-only public GET, CAUTION-tier ([ADR-0004](docs/decisions/0004-discovery-source-tiers.md)), local-only.
+  For freelance projects, `ajoa-kit freelance` reads your own freelancermap searches into
+  `results/freelance/`: off by default and never published
+  ([ADR-0002](docs/decisions/0002-source-tos-tiers.md#exception-the-private-freelancermap-reader-2026-12-26)).
   `ajoa-kit open-offers --min-score 5` opens every selected shortlist offer's application URL in
   your own browser tab (plain `webbrowser.open`, no automation on the target site) so you don't
   have to hunt each one down by hand before applying.
