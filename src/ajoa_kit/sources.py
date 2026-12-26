@@ -242,6 +242,8 @@ def from_rss(f: dict[str, str]) -> Iterable[dict[str, Any]]:
             ats="rss",
             company=company,
             lane_hint="",
+            # RSS has no department; We Work Remotely states the job type (Full-Time / Contract).
+            department=(item.findtext("type") or "").strip(),
             fetched_backend=backend,
             title=title,
             url=link,
