@@ -179,7 +179,7 @@ drafted turned out to already be resolved by the time work started.
 1. [x] `make check` green after each slice (ruff/format/pyright/complexipy≤10/pytest, 315 tests).
 2. [x] `uv run pytest tests/test_pack_plan.py tests/test_grounding.py tests/test_coverage.py -v` — all green.
 3. [x] Live: `ajoa-kit pack-plan --min-score 5 --json` initially listed 4 score-5 offers lacking a pack
-   (Stripe backend/AI-security, a German ml-lane role, an Anthropic fde role, a Plaid architect
+   (a backend/AI-security role, a German ml-lane role, an fde role, an architect
    role); tailored + persisted all 4 through the new voice/mitigation prompt, re-run reports `missing: []`.
 4. [x] Tailor smoke (run 3x during Slice A iteration, then again on the 4 coverage-gate offers):
    `mitigation`/`suggestion` populate and are verbatim-grounded in `gapNarrative`; `gap_report` ends

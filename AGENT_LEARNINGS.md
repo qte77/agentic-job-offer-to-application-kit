@@ -28,7 +28,7 @@ in scratch / the sibling repo, never the kit tree.
 **Pattern:** A careers/JD page yields only role titles. The reflex is to escalate to the browser
 tier, and when that still yields only titles, to conclude the fetch cannot get the content. Both
 halves of that reflex are wrong: rendering can be **necessary but not sufficient**. Measured on
-Lobby AI's `/careers`, which cost four attempts:
+employer C's `/careers`, which cost four attempts:
 
 | Tier | HTML | Text | Role bodies |
 |---|---|---|---|
