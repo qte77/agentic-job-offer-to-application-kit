@@ -29,6 +29,7 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import re
 import shutil
 import socketserver
 import tempfile
@@ -95,6 +96,7 @@ COMPANY_KEYS = ["Acme", "Bolt", "Zeta", "Nova"]
 # Ads the pipeline could not place: part of every total, never drawn as a line.
 HIDDEN_KEYS = ["Unknown · unscored", "Berlin, DE · unscored", "Unknown · engineering"]
 # The first bucket each granularity may draw (week 26 is the first big ingest, not the market).
+LABEL = {"week": r"\d{4}-W\d{2}", "day": r"\d{4}-\d{2}-\d{2}", "month": r"\d{4}-\d{2}"}
 FIRST_BUCKET = {"week": "2026-W27", "day": "2026-06-29", "month": "2026-07"}
 
 # A minimal real-shaped shortlist.json (bare array — build_ui_shortlist.py's real output shape) so
@@ -204,6 +206,8 @@ def _check_chart_data(page, gran: str, tag: str, fails: list[str]) -> None:
     for name, chart in (("trends", share), ("hiring", hiring)):
         if not chart["labels"] or not chart["lines"]:
             fails.append(f"[{tag}] {name} chart draws nothing ({gran})")
+        elif not all(re.fullmatch(LABEL[gran], label) for label in chart["labels"]):
+            fails.append(f"[{tag}] {name} chart does not show {gran} labels: {chart['labels'][:3]}")
         elif min(chart["labels"]) < FIRST_BUCKET[gran]:
             fails.append(f"[{tag}] {name} chart starts at {min(chart['labels'])} ({gran})")
     if not all(0 <= v <= 100 for _, values in share["lines"] for v in values):
@@ -223,6 +227,25 @@ def _check_local_share(page, fails: list[str]) -> None:
         fails.append(f"[local] expected rust {expected}% in 2026-W36, got {chart}")
 
 
+def _check_quick_change(page, fails: list[str]) -> None:
+    """A slow answer to an earlier choice must not replace the chart of the latest one."""
+    held: list = []
+    page.route("**/*-daily.ndjson", lambda route: held.append(route))
+    page.select_option("#trends-gran", "day")
+    page.wait_for_timeout(200)
+    page.select_option("#trends-gran", "month")
+    page.wait_for_timeout(400)
+    if len(held) != 2:
+        fails.append(f"[local] expected 2 daily requests to hold, got {len(held)}")
+    for route in held:
+        route.continue_()
+    page.wait_for_timeout(400)
+    _check_chart_data(page, "month", "local", fails)
+    page.unroute("**/*-daily.ndjson")
+    page.select_option("#trends-gran", "week")
+    page.wait_for_timeout(400)
+
+
 def _check_trends(page, tag: str, fails: list[str]) -> None:
     """Trends tab + both dropdowns keep the chart sized and its data honest."""
     page.click("#tab-trends")
@@ -236,12 +259,12 @@ def _check_trends(page, tag: str, fails: list[str]) -> None:
         _check_chart_data(page, val, tag, fails)
     if tag == "local":
         _check_local_share(page, fails)
+        _check_quick_change(page, fails)
     if page.query_selector("#trends-line") and (
         page.eval_on_selector("#trends-line", "c => c.width") == 0
     ):
         fails.append(f"[{tag}] trends chart lost size after dropdowns")
-    # Publishable geo-by-field hiring chart shares this tab; assert it rendered when revealed (its
-    # block is hidden when no hiring series is reachable, e.g. remote before the cron's first run).
+    # Publishable geo-by-field hiring chart shares this tab; assert it rendered when revealed.
     if _visible(page, "#hiring-block") and (
         page.eval_on_selector("#hiring-line", "c => c.width") == 0
     ):

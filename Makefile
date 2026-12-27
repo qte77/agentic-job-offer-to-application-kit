@@ -94,36 +94,26 @@ probe: ## Probe candidate slugs across ATS platforms (set POLYFETCH_DIR)
 
 preview: ## Serve the dashboard locally with real trends in a throwaway copy (ui/ stays data-free)
 	# Mirror the gh-pages deploy: copy ui/ into a temp dir and inject the PII-free trends THERE, so
-	# the source ui/ never holds data. Prefer local sources (public-data/trends.ndjson, then a data ref);
-	# only fetch as a last resort. Non-fatal -> synthetic fallback when nothing is found.
+	# the source ui/ never holds data. The charts divide one series by another, so all six come from one
+	# place: public-data/ when it holds all of them, else the data branch. Non-fatal -> synthetic
+	# fallback when nothing is found.
 	site="$$(mktemp -d)"
 	cp -r ui/. "$$site/"
-	dst="$$site/public/data/trends.ndjson"
-	if [ -f public-data/trends.ndjson ]; then
-		cp public-data/trends.ndjson "$$dst"
-		echo "preview: using local public-data/trends.ndjson ($$(wc -l < "$$dst") records)"
-	elif git show data:public-data/trends.ndjson > "$$dst" 2>/dev/null \
-		|| git show origin/data:public-data/trends.ndjson > "$$dst" 2>/dev/null \
-		|| { git fetch -q origin data 2>/dev/null && git show origin/data:public-data/trends.ndjson > "$$dst" 2>/dev/null; }; then
-		echo "preview: bundled trends from the data branch ($$(wc -l < "$$dst") records)"
-	else
-		rm -f "$$dst"
-		echo "preview: no real trends available -> synthetic fallback"
+	series="trends trends-daily trends-monthly hiring-weekly hiring-daily hiring-monthly"
+	from=public-data
+	for f in $$series; do test -f "public-data/$$f.ndjson" || from=; done
+	if [ -z "$$from" ]; then
+		git fetch -q origin +refs/heads/data:refs/remotes/origin/data 2>/dev/null || true
 	fi
-	# Also bundle daily + monthly so the granularity picker works locally (#187/#188) rather than
-	# reverting to weekly: local public-data/ first, else the data branch; a missing series just
-	# falls back to synthetic for that granularity.
-	for f in trends-daily.ndjson trends-monthly.ndjson hiring-weekly.ndjson hiring-daily.ndjson hiring-monthly.ndjson; do
-		d="$$site/public/data/$$f"
-		if [ -f "public-data/$$f" ]; then
-			cp "public-data/$$f" "$$d"
-			echo "preview: local public-data/$$f ($$(wc -l < "$$d") records)"
-		elif git show "data:public-data/$$f" > "$$d" 2>/dev/null || git show "origin/data:public-data/$$f" > "$$d" 2>/dev/null; then
-			echo "preview: data-branch $$f ($$(wc -l < "$$d") records)"
+	for f in $$series; do
+		d="$$site/public/data/$$f.ndjson"
+		if [ -n "$$from" ]; then
+			cp "public-data/$$f.ndjson" "$$d"
 		else
-			rm -f "$$d"
+			git show "origin/data:public-data/$$f.ndjson" > "$$d" 2>/dev/null || rm -f "$$d"
 		fi
 	done
+	echo "preview: trends from $${from:-the data branch}, $$(ls "$$site/public/data" | grep -c ndjson || true) of 6 series"
 	# Real shortlist (PII) -> aggregate the per-lane results/<lane>/shortlist.json into the throwaway
 	# copy ONLY; never written to source ui/, never bundled by gh-pages.yaml (published stays synthetic).
 	uv run python scripts/build_ui_shortlist.py "$$site/public/data/shortlist.json"

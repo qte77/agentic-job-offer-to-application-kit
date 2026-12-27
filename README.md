@@ -58,7 +58,7 @@ Cost model: cheap pre-filter → LLM relevance → tailor only the shortlist
 critique pass).
 
 A no-build **dashboard** (screencast below) surfaces the tailored shortlist, the published job-market
-trends (keyword frequency + geo-by-field hiring), and a local Companies-hiring view with a snapshot
+trends (keyword share of new ads + geo-by-field hiring), and a local Companies-hiring view with a snapshot
 date and click-to-sort columns.
 
 <details>

@@ -42,13 +42,12 @@ let hiringData = null; // publishable geo-by-field {records, gran} — Market-tr
 let localHiringData = null; // local per-company {records, gran} — Companies tab, preview-only
 
 // A keyword share needs both series of one granularity: the keyword counts and the hiring series,
-// which holds the total. Returns false on any miss, so the current view stays as it is.
+// which holds the total. Returns null on any miss, so the current view stays as it is.
 async function loadMarket(gran) {
   const [trends, hiring] = await Promise.all([loadRealTrends(gran), loadRealHiring(gran)]);
-  if (!trends || !hiring) return false;
-  trendsData = toShares(trends, hiring);
-  hiringData = hiring;
-  return true;
+  if (!trends || !hiring) return null;
+  const shares = toShares(trends, hiring);
+  return shares.records.length ? { shares, hiring } : null;
 }
 
 // ── Tabs (WAI-ARIA tabs pattern: roving tabindex + arrow keys) ──
@@ -111,7 +110,11 @@ async function init() {
   // Both market series are aggregate {week,counts} (non-PII, no company names), so the real ones can
   // be shown when present; the shortlist stays synthetic/local. On a miss both charts show demo.json's
   // synthetic pair, and the page says so.
-  if (!(await loadMarket(trendsGran))) {
+  const market = await loadMarket(trendsGran);
+  if (market) {
+    trendsData = market.shares;
+    hiringData = market.hiring;
+  } else {
     const gran = GRANULARITIES.week;
     hiringData = { records: data.hiring, gran };
     trendsData = toShares({ records: data.trends, gran }, hiringData);
@@ -152,11 +155,16 @@ async function init() {
 
   // Granularity picker (#187/#188): swap both series (week|day|month) — each is a separate published
   // NDJSON. On a miss (a granularity whose series isn't reachable) keep the current view and revert
-  // the control, so the charts never render against a mismatched label key.
+  // the control, so the charts never render against a mismatched label key. A slow answer to an earlier
+  // choice is dropped.
   document.getElementById("trends-gran").addEventListener("change", async (e) => {
     const next = e.target.value;
-    if (await loadMarket(next)) {
+    const market = await loadMarket(next);
+    if (e.target.value !== next) return;
+    if (market) {
       trendsGran = next;
+      trendsData = market.shares;
+      hiringData = market.hiring;
       document.getElementById("trends-synthetic").hidden = true;
       renderTrends(trendsData, trendsRange);
       renderHiring(hiringData, trendsRange);

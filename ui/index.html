@@ -157,10 +157,13 @@
           The real series could not be loaded. These charts show <strong>made-up example data</strong>.
         </p>
         <p id="trends-method" class="synthetic-note">
-          <strong>What this measures:</strong> job ads this deployment collected, counted once, in the
-          week, day or month it first saw them. The ads come from a hand-picked list of sources, not the
-          whole market, and some were posted earlier. A keyword counts when it appears anywhere in the
-          ad. The charts start at week 27 of 2026, because the first large collection in week 26 counted
+          <strong>What this measures:</strong> job ads this deployment collected, counted once per
+          posting, in the week, day or month it first saw them. They come from a hand-picked list of
+          sources, not the whole market, and only ads whose title or department matches the tracked
+          keywords or roles are kept, so common words such as "engineer" score high by design. Some ads
+          were posted earlier. A keyword counts when it appears in the title or description. About
+          a quarter of the ads from July were stored without their full text, so July's shares are too
+          low. The charts start at week 27 of 2026, because the first large collection in week 26 counted
           every ad that was already open as new. A new source can still cause a jump, and days with few
           ads swing a lot.
         </p>
@@ -200,7 +203,7 @@
         <!-- LOCAL per-company hiring detail (plan 006): business data, bundled only by make preview,
              never published. Revealed by app.js only when results/hiring-companies.ndjson is bundled. -->
         <div class="chart-block" id="hiring-companies-block" hidden>
-          <h3 class="chart-title">Hiring by company — top 10 (new roles per week, local)</h3>
+          <h3 class="chart-title">Hiring by company — top 10 (new roles per week from week 27, local)</h3>
           <div class="chart-wrap"><canvas id="hiring-companies-line"></canvas></div>
         </div>
       </section>
