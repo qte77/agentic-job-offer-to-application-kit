@@ -44,8 +44,8 @@ cross-origin runtime fetch). The nightly run refreshes them; see
 
 `make preview` serves a **throwaway copy** of `ui/` with the real trends injected into it (mirroring
 the deploy) — so the **local** dashboard shows real data same-origin while the source `ui/` stays
-**data-free**. Offline-first: it prefers a local `public-data/trends.ndjson` or `data`-branch ref and only
-fetches as a last resort. `?base=<raw-url>` still forces a specific cross-origin source.
+**data-free**. All six trend files come from one place: `public-data/` when it holds all of them,
+else the `data` branch, which it fetches first. `?base=<raw-url>` still forces a specific cross-origin source.
 
 `?base=` takes a **raw base URL** — e.g. `https://raw.githubusercontent.com/<owner>/<repo>/<branch>`,
 to which `/public-data/trends.ndjson` is appended. To point the dashboard at a different branch or fork,
@@ -72,9 +72,9 @@ set the branch segment in that URL (there is no separate `?branch=` switch — t
 | `src/app.js` | Orchestrator (sole `<script type="module">` entry): loads demo/real data, owns UI state (range/lane labels), wires listeners + WAI-ARIA tabs; composes the sibling modules below |
 | `src/dom-utils.js` | Shared helpers: `esc`/`safeUrl`/`cssVar`, the `sanitizeHtml` allowlist (the one sanctioned markdown→HTML path), score classing |
 | `src/shortlist.js` | Shortlist render + filters (text · **Tailored only**) + `pack` badge on rows carrying a `cv` + expandable rows (tailored CV + cover letter), copy-to-clipboard packs, vendored-`marked` loader, local real-shortlist fetch |
-| `src/trends.js` | Chart.js line + stacked bars with the time-frame window, same-origin→data-branch trends loading, theme-flip invalidation (owns the chart instances) |
+| `src/trends.js` | Chart.js line chart of each keyword's share of new ads (`toShares`: count ÷ the hiring series' total for that bucket) with the time-frame window and the first bucket drawn (`FIRST_BUCKET`), same-origin→data-branch trends loading, theme-flip invalidation (owns the chart instance) |
 | `src/theme.js` | `auto`/`light`/`dark` cycle toggle → `data-theme` on `<html>` (+ anti-flash) |
-| `public/data/demo.json` | Synthetic demo data — shortlist (Tab A, 8 rows with a tailor pack + 4 deliberately without, so the `pack` badge and the "Tailored only" filter are demonstrable) + fallback trends as `{week,counts}[]` records (Tab B) |
+| `public/data/demo.json` | Synthetic demo data — shortlist (Tab A, 8 rows with a tailor pack + 4 deliberately without, so the `pack` badge and the "Tailored only" filter are demonstrable) + fallback trends and hiring totals as `{week,counts}[]` records (Tab B) |
 | *(real trends)* | Not in `ui/` — fetched at runtime from the repo's `data` branch (`public-data/trends.ndjson`); refreshed by the nightly run |
 | `public/favicon.svg` | qte77 brand mark (adaptive light/dark) — same as `paperverse` |
 | `public/vendor/` | Vendored Chart.js + Inter font TTFs (see [public/vendor/README.md](public/vendor/README.md)) |

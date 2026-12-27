@@ -10,19 +10,19 @@
 // by the orchestrator (app.js), mirroring trends.js.
 
 import { cssVar } from "./dom-utils.js";
-import { fetchTrends, isoWeekToDate, loadSeries } from "./trends.js";
+import { fetchTrends, GRANULARITIES, loadSeries, windowRecords } from "./trends.js";
 
 const TOP_N = 10; // most-hiring buckets to plot; the long tail is dropped (unreadable otherwise).
 
 // Publishable geo-by-field granularities — same three-file shape as the keyword trends, distinct
 // filenames (hiring-weekly/daily/monthly.ndjson, matching the Makefile TRENDS_PUBLISH allowlist).
 const HIRING = {
-  week: { file: "hiring-weekly.ndjson", key: "week", toDate: isoWeekToDate },
-  day: { file: "hiring-daily.ndjson", key: "date", toDate: (d) => new Date(`${d}T00:00:00Z`) },
-  month: { file: "hiring-monthly.ndjson", key: "month", toDate: (m) => new Date(`${m}-01T00:00:00Z`) },
+  week: { ...GRANULARITIES.week, file: "hiring-weekly.ndjson" },
+  day: { ...GRANULARITIES.day, file: "hiring-daily.ndjson" },
+  month: { ...GRANULARITIES.month, file: "hiring-monthly.ndjson" },
 };
 // The local per-company series is weekly-only ({week, counts:{company:n}}).
-const LOCAL_GRAN = { key: "week", toDate: isoWeekToDate };
+const LOCAL_GRAN = GRANULARITIES.week;
 
 let geoChart = null;
 let companyChart = null;
@@ -41,7 +41,7 @@ export function invalidateHiring() {
 }
 
 // Publishable geo-by-field: same-origin first, then the data branch (like loadRealTrends). Returns
-// `{records, gran}` (the gran travels with the records so there is no shared module-global to drift).
+// `{records, gran}`, like loadRealTrends.
 export async function loadRealHiring(gran = "week") {
   const g = HIRING[gran] ?? HIRING.week;
   const records = await loadSeries(g.file);
@@ -64,36 +64,26 @@ const palette = () => [
 ];
 
 // The TOP_N keys by total volume across the (windowed) records — desc, tie-broken by name so colors
-// stay stable. Dropping the long tail is what keeps the chart legible.
-function topKeys(records, n) {
+// stay stable. Dropping the long tail is what keeps the chart legible; `hidden` keys never compete.
+function topKeys(records, n, hidden = () => false) {
   const totals = {};
   for (const r of records) {
     for (const [k, v] of Object.entries(r.counts)) totals[k] = (totals[k] || 0) + v;
   }
   return Object.keys(totals)
+    .filter((k) => !hidden(k))
     .sort((a, b) => (totals[b] || 0) - (totals[a] || 0) || a.localeCompare(b))
     .slice(0, n);
 }
 
-// Trailing calendar window (same 7-day-per-unit math as trends.js), keyed by the series' own label
-// parser so weekly/daily/monthly all trim to the same span. "all" keeps everything.
-function windowRecords(sorted, value, gran) {
-  if (value === "all" || sorted.length === 0) return sorted;
-  const toMs = (r) => gran.toDate(r[gran.key]).getTime();
-  const cutoff = toMs(sorted[sorted.length - 1]) - (Number(value) - 1) * 7 * 86400000;
-  return sorted.filter((r) => toMs(r) >= cutoff);
-}
-
 // Build a top-N line chart on `canvasId`; returns the new Chart (or `prev` untouched when the canvas /
 // Chart.js isn't ready — a hidden tab panel sizes to 0). Destroys `prev` only once it's safe to rebuild.
-function renderTopN(canvasId, payload, range, prev) {
+function renderTopN(canvasId, payload, range, prev, hidden) {
   const canvas = document.getElementById(canvasId);
   if (!canvas || typeof Chart === "undefined") return prev;
-  const { records, gran } = payload;
-  const sorted = [...records].sort((a, b) => String(a[gran.key]).localeCompare(String(b[gran.key])));
-  const windowed = windowRecords(sorted, range, gran);
-  const keys = topKeys(windowed, TOP_N);
-  const labels = windowed.map((r) => r[gran.key]);
+  const windowed = windowRecords(payload, range);
+  const keys = topKeys(windowed, TOP_N, hidden);
+  const labels = windowed.map((r) => r[payload.gran.key]);
   const pal = palette();
   const grid = cssVar("--border");
   const tick = cssVar("--text-muted");
@@ -126,9 +116,12 @@ function renderTopN(canvasId, payload, range, prev) {
   });
 }
 
+// "<place> · <field>" where the pipeline could not tell the place or the field: not a market signal.
+const isUnplaced = (key) => key.startsWith("Unknown") || key.endsWith(" · unscored");
+
 export function renderHiring(payload, range) {
   if (!payload) return;
-  geoChart = renderTopN("hiring-line", payload, range, geoChart);
+  geoChart = renderTopN("hiring-line", payload, range, geoChart, isUnplaced);
   geoPainted = true;
 }
 

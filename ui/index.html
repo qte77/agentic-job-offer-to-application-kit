@@ -80,7 +80,7 @@
       <p class="synthetic-note">
         Demo shell — the <strong>shortlist is synthetic</strong> (fictional companies, no PII) and
         stays local in real use: company/title/url are never published. The
-        <strong>market trends</strong> are the real aggregate keyword counts (the safe
+        <strong>market trends</strong> are real aggregate counts (the safe
         <code>{week, counts}</code> timeline) loaded at runtime from this deployment's
         <code>data</code> branch, else synthetic — non-PII facts either way.
       </p>
@@ -151,21 +151,30 @@
               <option value="month">Monthly</option>
             </select>
           </label>
-          <span class="count">aggregate keyword counts per bucket · click legend to toggle</span>
+          <span class="count">click legend to toggle</span>
         </div>
+        <p id="trends-synthetic" class="synthetic-note" hidden>
+          The real series could not be loaded. These charts show <strong>made-up example data</strong>.
+        </p>
+        <p id="trends-method" class="synthetic-note">
+          <strong>What this measures:</strong> job ads this deployment collected, counted once per
+          posting, in the week, day or month it first saw them. They come from a hand-picked list of
+          sources, not the whole market, and only ads whose title or department matches the tracked
+          keywords or roles are kept, so common words such as "engineer" score high by design. Some ads
+          were posted earlier. A keyword counts when it appears in the title or description. About
+          a quarter of the ads first seen in July, and a few from August, were stored without their full
+          text, so those shares are too low. The charts start at week 27 of 2026, because the first large collection in week 26 counted
+          every ad that was already open as new. A new source can still cause a jump, and days with few
+          ads swing a lot.
+        </p>
         <div class="chart-block">
-          <h3 class="chart-title">Keyword frequency over time</h3>
+          <h3 class="chart-title">Share of new ads that mention each keyword</h3>
           <div class="chart-wrap"><canvas id="trends-line"></canvas></div>
         </div>
-        <div class="chart-block">
-          <h3 class="chart-title">Keyword volume per bucket</h3>
-          <div class="chart-wrap"><canvas id="trends-bar"></canvas></div>
-        </div>
         <!-- Publishable geo-by-field hiring series (plan 006): aggregate {week,counts}, no company
-             names — shown alongside the keyword trends. Revealed by app.js only when the series is
-             reachable (same-origin bundle or the data branch). -->
-        <div class="chart-block" id="hiring-block" hidden>
-          <h3 class="chart-title">Hiring by location &amp; field — top 10 (new roles per bucket)</h3>
+             names — shown alongside the keyword trends. -->
+        <div class="chart-block" id="hiring-block">
+          <h3 class="chart-title">New ads by location &amp; field — top 10, without ads whose place or field is unknown</h3>
           <div class="chart-wrap"><canvas id="hiring-line"></canvas></div>
         </div>
       </section>
@@ -194,7 +203,7 @@
         <!-- LOCAL per-company hiring detail (plan 006): business data, bundled only by make preview,
              never published. Revealed by app.js only when results/hiring-companies.ndjson is bundled. -->
         <div class="chart-block" id="hiring-companies-block" hidden>
-          <h3 class="chart-title">Hiring by company — top 10 (new roles per week, local)</h3>
+          <h3 class="chart-title">Hiring by company — top 10 (new roles per week from week 27, local)</h3>
           <div class="chart-wrap"><canvas id="hiring-companies-line"></canvas></div>
         </div>
       </section>

@@ -3,7 +3,7 @@
 // (dom-utils.js · shortlist.js · trends.js), composed via same-origin static imports (CSP `'self'`).
 // Renders the synthetic shortlist from public/data/demo.json, OVERRIDDEN by a real LOCAL shortlist
 // (public/data/shortlist.json, bundled same-origin by `make preview`) when present — never published
-// (PII). The keyword-trends chart shows the real aggregate series ({week,counts}, non-PII) fetched at
+// (PII). The market-trends charts show the real aggregate series ({week,counts}, non-PII) fetched at
 // RUNTIME from the deployment's own `data` branch, falling back to synthetic on a miss.
 
 import {
@@ -12,7 +12,14 @@ import {
   onShortlistInteract,
   renderShortlist,
 } from "./shortlist.js";
-import { invalidateTrends, loadRealTrends, renderTrends, trendsPainted } from "./trends.js";
+import {
+  GRANULARITIES,
+  invalidateTrends,
+  loadRealTrends,
+  renderTrends,
+  toShares,
+  trendsPainted,
+} from "./trends.js";
 import { loadRealCompanies, renderCompanies } from "./companies.js";
 import {
   hiringPainted,
@@ -24,13 +31,23 @@ import {
   renderLocalHiring,
 } from "./hiring.js";
 
-/** @type {{lanes:{key:string,label:string}[], shortlist:any[], trends:{week:string,counts:Record<string,number>}[], generated:string}|null} */
+/** @type {{lanes:{key:string,label:string}[], shortlist:any[], trends:{week:string,counts:Record<string,number>}[], hiring:{week:string,counts:Record<string,number>}[], generated:string}|null} */
 let data = null;
 let laneLabel = {};
 let trendsRange = "13"; // default time-frame window: 3mo (13 ISO weeks); "all" or a trailing-week count
 let trendsGran = "week"; // default trend granularity: week | day | month (#187/#188)
+let trendsData = null; // keyword shares {records, gran} — Market-trends tab
 let hiringData = null; // publishable geo-by-field {records, gran} — Market-trends tab (plan 006)
 let localHiringData = null; // local per-company {records, gran} — Companies tab, preview-only
+
+// A keyword share needs both series of one granularity: the keyword counts and the hiring series,
+// which holds the total. Returns null on any miss, so the current view stays as it is.
+async function loadMarket(gran) {
+  const [trends, hiring] = await Promise.all([loadRealTrends(gran), loadRealHiring(gran)]);
+  if (!trends || !hiring) return null;
+  const shares = toShares(trends, hiring);
+  return shares.records.length ? { shares, hiring } : null;
+}
 
 // ── Tabs (WAI-ARIA tabs pattern: roving tabindex + arrow keys) ──
 function initTabs() {
@@ -48,8 +65,8 @@ function initTabs() {
     // Charts in a hidden panel render at 0 size — (re)render on first reveal of each tab.
     const panelId = tab.getAttribute("aria-controls");
     if (panelId === "trends-section") {
-      if (!trendsPainted()) renderTrends(data?.trends, trendsRange);
-      if (hiringData && !hiringPainted()) renderHiring(hiringData, trendsRange);
+      if (!trendsPainted()) renderTrends(trendsData, trendsRange);
+      if (!hiringPainted()) renderHiring(hiringData, trendsRange);
     }
     if (panelId === "companies-section" && localHiringData && !localHiringPainted()) {
       renderLocalHiring(localHiringData, trendsRange);
@@ -80,8 +97,8 @@ async function init() {
     invalidateTrends();
     invalidateHiring();
     if (!document.getElementById("trends-section").hidden) {
-      renderTrends(data.trends, trendsRange);
-      if (hiringData) renderHiring(hiringData, trendsRange);
+      renderTrends(trendsData, trendsRange);
+      renderHiring(hiringData, trendsRange);
     }
     if (localHiringData && !document.getElementById("companies-section").hidden) {
       renderLocalHiring(localHiringData, trendsRange);
@@ -89,14 +106,19 @@ async function init() {
   });
 
   data = await fetch("public/data/demo.json").then((r) => r.json());
-  // Trends are aggregate {week,counts} (non-PII), so the real backfilled series can be shown when
-  // present; the shortlist stays synthetic/local. Any miss keeps demo.json's synthetic trends.
-  const realTrends = await loadRealTrends(trendsGran);
-  if (realTrends) data.trends = realTrends;
-  // Publishable geo-by-field hiring series (aggregate, no company names) — same load path as the
-  // keyword trends; reveal its chart block when reachable, render it on the trends-tab reveal.
-  hiringData = await loadRealHiring(trendsGran);
-  if (hiringData) document.getElementById("hiring-block").hidden = false;
+  // Both market series are aggregate {week,counts} (non-PII, no company names), so the real ones can
+  // be shown when present; the shortlist stays synthetic/local. On a miss both charts show demo.json's
+  // synthetic pair, and the page says so.
+  const market = await loadMarket(trendsGran);
+  if (market) {
+    trendsData = market.shares;
+    hiringData = market.hiring;
+  } else {
+    const gran = GRANULARITIES.week;
+    hiringData = { records: data.hiring, gran };
+    trendsData = toShares({ records: data.trends, gran }, hiringData);
+    document.getElementById("trends-synthetic").hidden = false;
+  }
   // A real shortlist (results/<lane>/shortlist.json, aggregated into the throwaway copy by
   // `make preview`) overrides the synthetic demo set LOCALLY; never present on gh-pages (PII).
   const realShortlist = await loadRealShortlist();
@@ -126,32 +148,27 @@ async function init() {
   // reachable once that tab is open (canvases sized) — a direct renderTrends() is safe.
   document.getElementById("trends-range").addEventListener("change", (e) => {
     trendsRange = e.target.value;
-    if (data) renderTrends(data.trends, trendsRange);
-    // The picker lives in the (visible) trends panel, so the hiring chart can re-window immediately.
-    if (hiringData) renderHiring(hiringData, trendsRange);
+    renderTrends(trendsData, trendsRange);
+    renderHiring(hiringData, trendsRange);
   });
 
-  // Granularity picker (#187/#188): swap the trend series (week|day|month) — each is a separate
-  // published NDJSON. On a miss (a granularity whose series isn't reachable) keep the current view
-  // and revert the control, so the charts never render against a mismatched label key.
+  // Granularity picker (#187/#188): swap both series (week|day|month) — each is a separate published
+  // NDJSON. On a miss (a granularity whose series isn't reachable) keep the current view and revert
+  // the control, so the charts never render against a mismatched label key. A slow answer to an earlier
+  // choice is dropped.
   document.getElementById("trends-gran").addEventListener("change", async (e) => {
     const next = e.target.value;
-    const records = await loadRealTrends(next);
-    if (records) {
+    const market = await loadMarket(next);
+    if (e.target.value !== next) return;
+    if (market) {
       trendsGran = next;
-      data.trends = records;
-      renderTrends(data.trends, trendsRange);
+      trendsData = market.shares;
+      hiringData = market.hiring;
+      document.getElementById("trends-synthetic").hidden = true;
+      renderTrends(trendsData, trendsRange);
+      renderHiring(hiringData, trendsRange);
     } else {
       e.target.value = trendsGran;
-    }
-    // Swap the hiring series to the effective granularity too (each accrues independently, so a miss
-    // just leaves the current hiring chart untouched).
-    if (hiringData) {
-      const h = await loadRealHiring(e.target.value);
-      if (h) {
-        hiringData = h;
-        renderHiring(hiringData, trendsRange);
-      }
     }
   });
 

@@ -29,6 +29,7 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import re
 import shutil
 import socketserver
 import tempfile
@@ -92,6 +93,12 @@ def _ndjson(key: str, labels: list[str], keys: list[str]) -> str:
 # Geo-by-field keys (publishable hiring) and company keys (local hiring), mirroring real shapes.
 GEO_KEYS = ["Berlin, DE · backend", "Remote · ml", "Munich, Bayern · frontend", "SF · engineering"]
 COMPANY_KEYS = ["Acme", "Bolt", "Zeta", "Nova"]
+# Ads the pipeline could not place: part of every total, never drawn as a line.
+HIDDEN_KEYS = ["Unknown · unscored", "Berlin, DE · unscored", "Unknown · engineering"]
+# The first bucket each granularity may draw (week 26 is the first big ingest, not the market).
+FIRST_BUCKET = {"week": "2026-W27", "day": "2026-06-29", "month": "2026-07"}
+# What a bucket label looks like in each granularity.
+LABEL = {"week": r"\d{4}-W\d{2}", "day": r"\d{4}-\d{2}-\d{2}", "month": r"\d{4}-\d{2}"}
 
 # A minimal real-shaped shortlist.json (bare array — build_ui_shortlist.py's real output shape) so
 # LOCAL exercises loadRealShortlist's actual fetch path, not the demo.json fallback (arc-011 Slice
@@ -114,21 +121,24 @@ SHORTLIST_ROWS = [
 
 
 def seed_local(dst: Path) -> None:
-    """Copy ui/ into dst and seed the local-only data so all tabs + all four charts render."""
+    """Copy ui/ into dst and seed the local-only data so all tabs + all three charts render."""
     shutil.copytree(UI_DIR, dst)
     data = dst / "public" / "data"
-    weeks = [f"2026-W{n:02d}" for n in range(10, 24)]
-    days = [f"2026-06-{d:02d}" for d in range(1, 15)]
-    months = ["2026-04", "2026-05", "2026-06"]
+    # Each series starts before FIRST_BUCKET, and the hiring series lacks the newest bucket, so the
+    # checks see both the cut and a bucket whose total is missing.
+    weeks = [f"2026-W{n:02d}" for n in range(24, 38)]
+    days = [f"2026-06-{d:02d}" for d in range(24, 31)] + [f"2026-07-{d:02d}" for d in range(1, 9)]
+    months = ["2026-05", "2026-06", "2026-07", "2026-08", "2026-09"]
     kw = ["python", "rust"]
+    geo = GEO_KEYS + HIDDEN_KEYS
     (data / "shortlist.json").write_text(json.dumps(SHORTLIST_ROWS))
     (data / "companies.json").write_text(json.dumps({"snapshot": SNAPSHOT, "rows": COMPANY_ROWS}))
     (data / "trends.ndjson").write_text(_ndjson("week", weeks, kw))
     (data / "trends-daily.ndjson").write_text(_ndjson("date", days, kw))
     (data / "trends-monthly.ndjson").write_text(_ndjson("month", months, kw))
-    (data / "hiring-weekly.ndjson").write_text(_ndjson("week", weeks, GEO_KEYS))
-    (data / "hiring-daily.ndjson").write_text(_ndjson("date", days, GEO_KEYS))
-    (data / "hiring-monthly.ndjson").write_text(_ndjson("month", months, GEO_KEYS))
+    (data / "hiring-weekly.ndjson").write_text(_ndjson("week", weeks[:-1], geo))
+    (data / "hiring-daily.ndjson").write_text(_ndjson("date", days[:-1], geo))
+    (data / "hiring-monthly.ndjson").write_text(_ndjson("month", months[:-1], geo))
     (data / "hiring-companies.ndjson").write_text(_ndjson("week", weeks, COMPANY_KEYS))
 
 
@@ -180,8 +190,65 @@ def _check_theme(page, tag: str, fails: list[str]) -> None:
         fails.append(f"[{tag}] light and dark share a background: {seen['light']}")
 
 
+def _chart(page, canvas_id: str) -> dict:
+    """What Chart.js actually draws on a canvas: its bucket labels and one value list per line."""
+    js = """(id) => {
+      const c = Chart.getChart(id);
+      return c
+        ? { labels: c.data.labels, lines: c.data.datasets.map((d) => [d.label, d.data]) }
+        : { labels: [], lines: [] };
+    }"""
+    return page.evaluate(js, canvas_id, isolated_context=False)
+
+
+def _check_chart_data(page, gran: str, tag: str, fails: list[str]) -> None:
+    """Shares are percentages, no bucket predates the cut, unplaced ads are not drawn."""
+    share, hiring = _chart(page, "trends-line"), _chart(page, "hiring-line")
+    for name, chart in (("trends", share), ("hiring", hiring)):
+        if not chart["labels"] or not chart["lines"]:
+            fails.append(f"[{tag}] {name} chart draws nothing ({gran})")
+        elif not all(re.fullmatch(LABEL[gran], label) for label in chart["labels"]):
+            fails.append(f"[{tag}] {name} chart does not show {gran} labels: {chart['labels'][:3]}")
+        elif min(chart["labels"]) < FIRST_BUCKET[gran]:
+            fails.append(f"[{tag}] {name} chart starts at {min(chart['labels'])} ({gran})")
+    if not all(0 <= v <= 100 for _, values in share["lines"] for v in values):
+        fails.append(f"[{tag}] a keyword share is not within 0-100% ({gran})")
+    unplaced = [k for k, _ in hiring["lines"] if k.startswith("Unknown") or "unscored" in k]
+    if unplaced:
+        fails.append(f"[{tag}] hiring chart draws ads without a place or field: {unplaced}")
+
+
+def _check_local_share(page, fails: list[str]) -> None:
+    """The newest seeded week has no total: the line ends one week earlier, on the exact share."""
+    chart = _chart(page, "trends-line")
+    # Week 36 is seeded at i=12: rust = 5+12+2 ads of the seven hiring keys' sum(5+12+2j).
+    expected = round(100 * 19 / sum(17 + 2 * j for j in range(7)), 1)
+    last = {k: values[-1] for k, values in chart["lines"]}
+    if not chart["labels"] or chart["labels"][-1] != "2026-W36" or last.get("rust") != expected:
+        fails.append(f"[local] expected rust {expected}% in 2026-W36, got {chart}")
+
+
+def _check_quick_change(page, fails: list[str]) -> None:
+    """A slow answer to an earlier choice must not replace the chart of the latest one."""
+    held: list = []
+    page.route("**/*-daily.ndjson", lambda route: held.append(route))
+    page.select_option("#trends-gran", "day")
+    page.wait_for_timeout(200)
+    page.select_option("#trends-gran", "month")
+    page.wait_for_timeout(400)
+    if len(held) != 2:
+        fails.append(f"[local] expected 2 daily requests to hold, got {len(held)}")
+    for route in held:
+        route.continue_()
+    page.wait_for_timeout(400)
+    _check_chart_data(page, "month", "local", fails)
+    page.unroute("**/*-daily.ndjson")
+    page.select_option("#trends-gran", "week")
+    page.wait_for_timeout(400)
+
+
 def _check_trends(page, tag: str, fails: list[str]) -> None:
-    """Trends tab + both dropdowns keep the chart sized."""
+    """Trends tab + both dropdowns keep the chart sized and its data honest."""
     page.click("#tab-trends")
     page.wait_for_timeout(800)
     for val in ("26", "13", "all"):
@@ -190,12 +257,15 @@ def _check_trends(page, tag: str, fails: list[str]) -> None:
     for val in ("day", "month", "week"):
         page.select_option("#trends-gran", val)
         page.wait_for_timeout(400)
+        _check_chart_data(page, val, tag, fails)
+    if tag == "local":
+        _check_local_share(page, fails)
+        _check_quick_change(page, fails)
     if page.query_selector("#trends-line") and (
         page.eval_on_selector("#trends-line", "c => c.width") == 0
     ):
         fails.append(f"[{tag}] trends chart lost size after dropdowns")
-    # Publishable geo-by-field hiring chart shares this tab; assert it rendered when revealed (its
-    # block is hidden when no hiring series is reachable, e.g. remote before the cron's first run).
+    # Publishable geo-by-field hiring chart shares this tab; assert it rendered when revealed.
     if _visible(page, "#hiring-block") and (
         page.eval_on_selector("#hiring-line", "c => c.width") == 0
     ):
@@ -266,7 +336,12 @@ def drive_responsive(context, url: str, tag: str, fails: list[str]) -> None:
     for name, w, h in VIEWPORTS:
         page.set_viewport_size({"width": w, "height": h})
         page.wait_for_timeout(300)
-        if _overflows(page):
+        # Chart.js redraws a moment after the resize; only a page that stays too wide is a failure.
+        for _ in range(30):
+            if not _overflows(page):
+                break
+            page.wait_for_timeout(100)
+        else:
             fails.append(f"[{tag}] horizontal overflow at {name} {w}x{h}")
         if not page.query_selector("header .brand"):
             fails.append(f"[{tag}] header missing at {name}")
