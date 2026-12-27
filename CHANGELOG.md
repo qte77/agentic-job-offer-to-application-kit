@@ -201,7 +201,7 @@ Types of changes:
   supersedes the plan's earlier "wanted, but opt-in" framing — BLOCKED forecloses any adapter,
   including one added to a personal `config/seed.json`. `config/default-seed.json` `_blocked` gains
   a matching entry. Paste-only hand capture remains available and unaffected (already how
-  HumanLayer's posting was captured).
+  employer A's posting was captured).
 
 - `persist_offer.write_pack`: the four existing sidecar review-aid checks (CV parse-safety,
   keyword-stuffing, source-JD truncation, lane grounding) now run through a `CHECKS` registry +
@@ -227,7 +227,7 @@ Types of changes:
 - `refresh` no longer expires live shortlist entries on any non-2xx probe. Only a
   definitively-gone status (404/410) now marks an entry `stale`; a 3xx redirect, a 403
   bot-block, and 5xx faults are inconclusive and keep the entry. Board URLs routinely 301 to
-  the canonical posting (Stripe/Databricks `gh_jid` links) and WeWorkRemotely answers an
+  the canonical posting (`gh_jid` links on employers' own sites) and WeWorkRemotely answers an
   unattended probe with 403 — the old rule buried 56 live offers in one sweep. This aligns
   `refresh.classify` with `verify_sources._reachable`, which already treated 3xx as live.
 
@@ -273,7 +273,7 @@ Types of changes:
 - `scripts/build_ui_shortlist.py`: the preview dashboard now lists rows by `score` descending
   instead of by lane-file glob path. `engineering` holds the large majority of rows, so a
   high-scoring offer in an alphabetically later lane was buried hundreds of positions down
-  (HumanLayer at row 417 of 467, Nomadic ML at 467). The sort is **stable** — equal scores keep
+  (employer A at row 417 of 467, employer B ML at 467). The sort is **stable** — equal scores keep
   their lane-path then in-file order, so the output stays deterministic for snapshot comparison —
   and a missing, `null` or non-numeric `score` sorts to the bottom rather than raising. `stale`
   filtering is unchanged.

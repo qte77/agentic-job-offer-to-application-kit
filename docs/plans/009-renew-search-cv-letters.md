@@ -9,7 +9,7 @@
 >
 > **Shipped:** Phase A (hygiene) · Phase B (evidence library, 24 projects) ·
 > Phase B2 [#358](https://github.com/qte77/agentic-job-offer-to-application-kit/pull/358) ·
-> Phase D (12 packs + HumanLayer regenerated, 8 archived) ·
+> Phase D (12 packs + employer A regenerated, 8 archived) ·
 > PRs [#354](https://github.com/qte77/agentic-job-offer-to-application-kit/pull/354)
 > [#355](https://github.com/qte77/agentic-job-offer-to-application-kit/pull/355)
 > [#358](https://github.com/qte77/agentic-job-offer-to-application-kit/pull/358)
@@ -117,7 +117,7 @@ reflects them.
 ### Phase D — re-tailor, capped at 12 · DONE (2026-08-07)
 
 **Shipped.** All 12 slate packs regenerated against the rebuilt library, plus a 13th for
-HumanLayer. Zero `jd-truncation-check.md` and zero `lane-grounding-check.md` across them — the
+employer A. Zero `jd-truncation-check.md` and zero `lane-grounding-check.md` across them — the
 practical proof that #358's two fixes hold. 8 corpus-delisted packs archived by `mv` to
 `results/offers-archive/` (moved, never deleted). The **second tailor round** for Phase C keepers
 migrated to [plan 010](010-screen-quality-shortlist-usability.md) item 10.
@@ -142,11 +142,8 @@ passes. Archive non-survivors to `results/offers-archive/<slug>/` — **move, ne
 **The slate is already computable, offline.** Every pack's `meta.json` carries its corpus id, so the
 liveness join needs no network — `last_seen != max(last_seen)` is the same signal `refresh.is_delisted`
 uses, and it was never the buggy branch. As of the 2026-07-28 pull: **29/29 packs join**, **6 are
-corpus-delisted** (`anthropic-applied-ai-beneficial-deployments`, `cadaico-ai-engineer-chat-to-cad`,
-`rimini-street-…-forward-deployed-engineer`, `rockstar-technical-ai-solution-architect`,
-`stellar-ai-senior-software-engineer`, `stripe-backend-engineer-ai-security`) and **23 are alive**,
-of which **12 score 5** — exactly filling the cap. Ties at 5 need a tiebreak (confidence, then
-recency).
+corpus-delisted** and **23 are alive**, of which **12 score 5** — exactly filling the cap. Ties at 5 need a
+tiebreak (confidence, then recency).
 
 </details>
 
@@ -186,7 +183,7 @@ The session handoff for this arc, merged in from the former `docs/handoffs/` fol
 > Phase C and the second tailor round. **Start there, not here.**
 >
 > Final state: PRs #354 #355 #358 #359 #360 merged · evidence library rebuilt (24 projects) ·
-> 12 slate packs + HumanLayer regenerated with zero truncation and zero lane-grounding warnings ·
+> 12 slate packs + employer A regenerated with zero truncation and zero lane-grounding warnings ·
 > 8 corpus-delisted packs archived by `mv` · corpus 8 459 · jobs-raw 5 807 with full JD text ·
 > shortlists 614 rows / 467 live · 21 batches / 825 JDs staged for Phase C.
 >
@@ -217,9 +214,9 @@ The session handoff for this arc, merged in from the former `docs/handoffs/` fol
 ### The defect, because it changes how you read old sweeps
 
 `refresh.classify` treated any non-2xx probe as proof of death. Board URLs 301 to the canonical
-posting (Stripe/Databricks `gh_jid` links) and WeWorkRemotely answers an unattended probe with 403 —
-so the 2026-07-28 sweep buried **56 live offers**. Verified: `direct=301 follow=200 ->
-stripe.com/jobs/listing/staff-engineer-agentic-commerce/8047789`.
+posting (`gh_jid` links on employers' own sites) and WeWorkRemotely answers an unattended probe with 403 —
+so the 2026-07-28 sweep buried **56 live offers**. Verified: `direct=301 follow=200` on one
+of them.
 
 Fix narrows the kill rule to `GONE_STATUSES = {404, 410}`. **Any `stale` flag written before this
 fix is suspect** — the shortlists currently on disk were flagged by the old rule and must be

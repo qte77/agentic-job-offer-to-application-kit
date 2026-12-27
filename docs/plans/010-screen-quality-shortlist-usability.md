@@ -14,7 +14,7 @@ surfaced. Handoff: [§Handoff](#handoff).
 
 ## Why this arc exists
 
-Arc 009 renewed the CVs and letters — 12 packs regenerated plus HumanLayer, 8 stale packs archived.
+Arc 009 renewed the CVs and letters — 12 packs regenerated plus employer A, 8 stale packs archived.
 Running it exposed four problems that are all about *the screen and the shortlist*, not about
 tailoring:
 
@@ -22,13 +22,13 @@ tailoring:
    the employer being known, and they collapse into a single "Unknown / 244" row in the
    Companies-hiring tab.
 2. **Manually captured JDs do not survive an ingest.** `ingest` rewrites `results/jobs-raw.json`
-   wholesale, so the five `manual:` records (HumanLayer, Nomadic ×4) vanish on the next pull and
+   wholesale, so the five `manual:` records (employer A, employer B ×4) vanish on the next pull and
    their packs lose the JD they are grounded in.
 3. **The dashboard cannot distinguish a tailored row from an untailored one.** 22 of 467 rows carry
    a pack; the other 445 correctly show nothing, but nothing marks which is which, and the tailored
    rows sit scattered from position 2 to 460.
 4. **Newly added offers are born at the bottom.** `aggregate()` orders by lane-file glob then score,
-   and `engineering` holds 369 of 467 rows — so HumanLayer landed at row 417 and Nomadic ML at 467.
+   and `engineering` holds 369 of 467 rows — so employer A landed at row 417 and employer B ML at 467.
 
 Plus the screen improvements arc 009 deferred: scoped extraction, and a tenure advisory mirroring
 the location one that shipped in [#360](https://github.com/qte77/agentic-job-offer-to-application-kit/pull/360).
@@ -41,7 +41,7 @@ the location one that shipped in [#360](https://github.com/qte77/agentic-job-off
 | Tenure handling | Same shape as location — advisory | 009 review |
 | Phase D cap | 12 packs | 009 |
 | Non-survivor packs | Archive by `mv`, never delete | 009 |
-| `workatastartup` | ~~Wanted, but opt-in~~ — item 9's ADR-0002 evaluation (2026-08-25) found BLOCKED, not opt-in-able: no listings feed without auth, YC's own ToU bars scraping/data-mining. **Superseded**: paste-only hand capture only (already the case for HumanLayer) | 010, 2026-08-11; corrected 2026-08-25 |
+| `workatastartup` | ~~Wanted, but opt-in~~ — item 9's ADR-0002 evaluation (2026-08-25) found BLOCKED, not opt-in-able: no listings feed without auth, YC's own ToU bars scraping/data-mining. **Superseded**: paste-only hand capture only (already the case for employer A) | 010, 2026-08-11; corrected 2026-08-25 |
 
 ## Shipped
 
@@ -52,7 +52,7 @@ the location one that shipped in [#360](https://github.com/qte77/agentic-job-off
 - **Item 4** — manual-JD durability, [#364](https://github.com/qte77/agentic-job-offer-to-application-kit/pull/364).
   `config/manual-jds.json` + `ingest.with_manual`; injection on every pull is what also stops
   `merge_corpus` delisting them. **The 5 in-flight records were migrated into the config and 2
-  Lobby AI roles added — 7 entries, verified byte-identical to the live `jobs-raw.json` rows apart
+  employer C roles added — 7 entries, verified byte-identical to the live `jobs-raw.json` rows apart
   from the new `salary` key.** The next `ingest --merge` is now safe to run.
 - **Item 11** — ADR-0002 scope + the manual-JD freshness caveat,
   [#368](https://github.com/qte77/agentic-job-offer-to-application-kit/issues/368). Hand capture is
@@ -71,7 +71,7 @@ the location one that shipped in [#360](https://github.com/qte77/agentic-job-off
   omitted, see the item-3 note below.
 - **Item 10** — Phase D, 2026-08-11. **12 packs, all persisted** (`results/tailor-slate-20260811.json` is
   the slate; per-offer JSON kept as `results/tailor-<company>-20260811.json`). Must-have coverage ran
-  86% (DeepJudge) down to 33% (Stripe); **screen score barely predicted pack quality** — the best pack
+  86% down to 33%; **screen score barely predicted pack quality** — the best pack
   was a score-4 picked only for being the sole Swiss row, the two worst were a 5 and a 4. Recurring
   non-technical blockers across the twelve: no production traffic/SLO/on-call (8), no employment
   tenure to cite (5), no peer review (5), no customer-facing ownership (4). Three packs correctly
@@ -221,7 +221,7 @@ structural ground doesn't depend on resolving this gap.
 **What this actually changes:** nothing operational — `config/default-seed.json` never carried this
 source and still doesn't. What changes is the plan's own owner-decision row above, which pre-dated
 this evaluation and assumed an eventual opt-in path; BLOCKED forecloses that. The correct path for
-a wanted workatastartup posting is unchanged from what already happened for HumanLayer: paste-only
+a wanted workatastartup posting is unchanged from what already happened for employer A: paste-only
 hand capture into `config/manual-jds.json`, governed by "conduct, not destination" (ADR-0002),
 never a recurring adapter.
 
@@ -257,18 +257,18 @@ residual, not a regression.
 ### Item 13 — manual JDs scored · SHIPPED
 
 As run: `ingest --merge` (corpus 9 161 → 10 148, all 9 manual ids present, 143/143 sources ok) →
-`chunk --new` (49 batches from the delta — only Cardinal ×2 landed there; Nomadic Chief of Staff
-and Lobby AI ×2 had unchanged content, so their `last_changed` predated this pull and they never
+`chunk --new` (49 batches from the delta — only employer D ×2 landed there; employer B Chief of Staff
+and employer C ×2 had unchanged content, so their `last_changed` predated this pull and they never
 entered the `--new` delta). Re-screening all 49 batches to reach 3 records would have cost
 ~4.9M tokens for a goal only about these ids, so instead: a standalone one-off batch
 (`results/batches-manual/batch-000.json`, built with the same `chunk._capped` transform every other
 batch gets) held exactly the 5 unscored ids, screened via one relevance-workflow call
 (`batchDir` override, `batchCount: 1`, ~94k tokens) and persisted with `--merge`.
 
-**Result — 8 of 9 in a shortlist, 1 provably dropped:** HumanLayer (4, pre-existing), Nomadic ML/BE/FE
-(3 each, pre-existing), Lobby AI Founding Senior Engineer (4/founding), Lobby AI Founding AI Engineer
-(4/ml), Cardinal Founding Engineer (4/founding), Cardinal Founding Product Engineer (3/founding,
-maybe). **Nomadic Chief of Staff scored below 3** in the same screen — a real LLM judgement, not a
+**Result — 8 of 9 in a shortlist, 1 provably dropped:** Employer A (4, pre-existing), employer B ML/BE/FE
+(3 each, pre-existing), employer C Founding Senior Engineer (4/founding), employer C Founding AI Engineer
+(4/ml), employer D Founding Engineer (4/founding), employer D Founding Product Engineer (3/founding,
+maybe). **Employer B Chief of Staff scored below 3** in the same screen — a real LLM judgement, not a
 silent gap — closing the item.
 
 ### Item 11 — ADR-0002 and hand-captured JDs · SHIPPED
@@ -288,20 +288,20 @@ URLs at the time, so none could expire — hence the "capture the posting's URL"
 As run, 2026-08-25: 5 of 9 manual JDs (arc 009's own captures) carried only a summary, with the
 full role body sitting behind an unfetched link. Resolved differently per source:
 
-- **Nomadic AI ×4** (ML, Backend, Frontend, Chief of Staff) — the marketing site's "Apply" buttons
+- **Employer B ×4** (ML, Backend, Frontend, Chief of Staff) — the marketing site's "Apply" buttons
   turned out to link straight to **public, no-auth Ashby postings**
-  (`jobs.ashbyhq.com/Pear-VC/...`) — an OK-tier ATS this project already fetches, not a login wall.
+  (`jobs.ashbyhq.com`) — an OK-tier ATS this project already fetches, not a login wall.
   Fetched all 4 directly (`polyfetch fetch <url> --tier patchright --show-body`, no click-automation
   needed), confirmed each title matched before trusting the link order, and replaced the partial
   `description` in `config/manual-jds.json` with the full body. Re-ran `ingest --merge` afterward so
   `results/jobs-raw.json` carries the fuller text too (corpus 10 148 → 10 154, all 9 manual ids
-  still present). No existing pack referenced any of the 4 (`results/offers/` has no `nomadic*`
-  dir), so nothing needed regenerating.
-- **HumanLayer** — genuinely blocked, not just unattempted. `workatastartup.com`'s "View job" click
+  still present). No existing pack referenced any of the 4 (`results/offers/` has no
+  directory for employer B), so nothing needed regenerating.
+- **Employer A** — genuinely blocked, not just unattempted. `workatastartup.com`'s "View job" click
   was tried (`render_session` + `click_text("View job")`): same URL, same body text before and
   after — a no-op, meaning the full JD requires a login this ADR (item 9, same session) already
   found the site's own Terms of Use bars automating around. Stayed on the done-when's other branch:
-  its pack (`results/offers/humanlayer-founding-product-engineer/`) already discloses the partial
+  its pack (`results/offers/<employer-a-role>/`) already discloses the partial
   capture across `match.md`, `gap-report.md`, `prefill-pack.md` and `coverage-report.md` — verified
   present, not assumed.
 
@@ -366,7 +366,7 @@ own; the record of it lives here and in the corpus/jobs-raw.json regen.
   0 malformed / 0 un-laned / 0 invalid-lane
 - Item 14, as shipped: no unit test (config data, not code) — verified via `ingest.load_manual_jds`
   loading all 9 through the real `ManualJd` pydantic model post-edit, a byte-diff confirming only
-  the 4 Nomadic `description` fields changed (every other field and every other entry untouched),
+  the 4 employer B `description` fields changed (every other field and every other entry untouched),
   and `results/jobs-raw.json` re-checked post-`ingest --merge` to confirm the fuller text actually
   propagated, not just the config source
 - Item 3's precondition (the item-1 backfill): re-run `ingest --merge` and confirm the
@@ -376,9 +376,9 @@ own; the record of it lives here and in the corpus/jobs-raw.json regen.
 
 ## Not in this arc
 
-The **HumanLayer / Lobby AI / Nomadic applications** are owner work, not agent work — outreach and
+The **employer A / employer C / employer B applications** are owner work, not agent work — outreach and
 submission are human by policy (AGENTS.md: no automated submission). Research for those lives in
-this session's transcript and in `results/offers/humanlayer-founding-product-engineer/`.
+this session's transcript and in `results/offers/<employer-a-role>/`.
 
 ## Handoff
 
@@ -433,7 +433,7 @@ item was built is there, each section marked `· SHIPPED`. Nothing further needs
 - **#359** two dead Greenhouse boards dropped (`fireworksai`, `dbtlabsinc`); 142 → 140 sources.
 - **#360** advisory location/work-authorization flagging + `lychee.toml` accepting 429.
 - **Phase B** evidence library rebuilt (24 projects) after 7 attempts; **Phase D** 12 packs + the
-  HumanLayer pack regenerated; 8 corpus-delisted packs archived by `mv` to `results/offers-archive/`.
+  employer A pack regenerated; 8 corpus-delisted packs archived by `mv` to `results/offers-archive/`.
 
 Current data state: corpus **8 459**, jobs-raw **5 807** (full text, max 25 392 chars), shortlists
 **614 rows / 467 live**, packs **22 live / 8 archived**, batches **21 / 825 JDs** staged.
@@ -486,7 +486,7 @@ Every open decision has a default; proceed with it unattended and let the owner 
   browser install; `results/` is down to 91 MB.
 - **Rendering is not interacting.** A rendered-but-still-thin page may be click-gated — drive it,
   don't re-fetch it. Escalation has three tiers (static → rendered → driven) and a tier can be
-  necessary without being sufficient; on Lobby AI both were true, which is why four attempts failed.
+  necessary without being sufficient; on employer C both were true, which is why four attempts failed.
   See [AGENT_LEARNINGS](../../AGENT_LEARNINGS.md).
 - **Never delegate a JSON filter to a subagent.** An audit agent asked to "load `results/corpus.json`"
   used the Read tool line-by-line, fanned out to 12 children, estimated 1.4M tokens for one scan, and
@@ -518,33 +518,23 @@ and git-ignored.
 
 ### Not this arc
 
-HumanLayer / Lobby AI / Nomadic applications are owner work — outreach and submission are human by
+Employer A / employer C / employer B applications are owner work — outreach and submission are human by
 policy (AGENTS.md: no automated submission).
 
 **The research is persisted, not stranded in a transcript** — `results/company-research/`
-(git-ignored, alongside the packs):
-
-- `humanlayer.md` — RPI pipeline, the schema-level proof that no eval/goal/criterion table exists,
-  unpinned skills + `permissions-mode bypass`, the agent-races pitch strategy, and the honesty
-  guardrail on `skills-lock.json` (TRMNLY's prior art, not this candidate's build)
-- `lobby-ai.md` — Zurich HQ, two founding roles, **highest expected value of the three** because it
-  is the only one with no location or authorization blocker. **OPEN ITEM resolved 2026-08-09:** both
-  JDs captured (`lobby-ai-jds.md`, screenshot `lobby-ai-careers-expanded.png`) and now entries 6–7
-  of `config/manual-jds.json`. Adds `$2.2M led by Founderful`, the three founders, and the JD's own
-  "Evals as a Discipline" / "Minimum 8 years" / "Swiss-Based/Local" must-haves
-- `nomadic-ai.md` — Understanding Layer for Physical AI, 6 SF on-site roles. **Stale as of
-  2026-08-25**: item 13 scored all 4 tracked roles (ML 3, Backend 3, Frontend 3, Chief of Staff
-  dropped <3) and item 14 replaced 4 of the 4 role bodies with the full text (fetched from their
-  actual Ashby postings) — the "company context only" framing here no longer applies. None have
-  been re-screened against the fuller text or tailored into a pack.
+(git-ignored, alongside the packs),
+one file per employer (A, B and C). The notes themselves stay private. Both employer C ads were
+captured on 2026-08-09 as entries 6–7 of `config/manual-jds.json`; the employer B notes went stale
+on 2026-08-25, when item 14 replaced the 4 role bodies with the full text. Those
+roles were not re-screened against it.
 
 **Pack state as of 2026-08-09** — 22 packs on disk, all 22 rendering in the dashboard:
 
 | Company | CV + letter | Dashboard |
 |---|---|---|
-| HumanLayer | yes — being regenerated off the retracted claim | row 417/467, `cv` attached |
-| Nomadic AI | **none** — never tailored | 3 rows (360, 361, 467), score 3 / `maybe`, empty detail; `chief-of-staff` is on no shortlist at all |
-| Lobby AI | none | **0 rows** — captured but not yet ingested or screened |
+| Employer A | yes — being regenerated off the retracted claim | row 417/467, `cv` attached |
+| Employer B | **none** — never tailored | 3 rows (360, 361, 467), score 3 / `maybe`, empty detail; `chief-of-staff` is on no shortlist at all |
+| Employer C | none | **0 rows** — captured but not yet ingested or screened |
 
-HumanLayer sitting at 417 and Nomadic ML dead last at 467 is precisely what items 5–6 fixed
+Employer A sitting at 417 and employer B ML dead last at 467 is precisely what items 5–6 fixed
 (#384/#385) — pack state above is the 2026-08-09 snapshot that motivated the fix, not current.

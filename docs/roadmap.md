@@ -172,7 +172,7 @@
   similar data gathering or extraction methods." Supersedes the plan's earlier "wanted, but opt-in"
   framing — BLOCKED forecloses any adapter, including an opt-in one a user could add to their own
   `config/seed.json`. Hand capture (paste-only, human-read) stays available, unchanged from how
-  HumanLayer's posting was already captured.
+  employer A's posting was already captured.
 - Geo blind spot for source-confined feeds (plan 010 item 12): RSS boards carry no `location` field
   at all, so all 391 `swissdevjobs` corpus records (100% Swiss listings) collapsed into an
   unqualified "Unknown" bucket in the Companies-hiring tab and the publishable geo-by-field hiring
@@ -181,16 +181,16 @@
   the fabricated-data line is held exactly: `city` is never invented, `location` records themselves
   are never touched. 187 active-record rows moved out of the bare-Unknown bucket.
 - Manual JDs scored (plan 010 item 13): 5 of the 9 hand-captured postings had never reached a
-  shortlist — Cardinal ×2 were absent from the corpus, Lobby AI ×2 were never batched, Nomadic Chief
+  shortlist — employer D ×2 were absent from the corpus, employer C ×2 were never batched, employer B Chief
   of Staff was batched but never listed. A fresh `ingest --merge` + a one-off small batch (only the
   5 unscored ids, not the full ~1,960-JD pull delta) resolved all of them: 4 landed on a shortlist
-  (Lobby AI ×2, Cardinal Founding Engineer, Cardinal Founding Product Engineer), 1 was provably
-  dropped by the same screen (Nomadic Chief of Staff, score below 3).
+  (employer C ×2, employer D Founding Engineer, employer D Founding Product Engineer), 1 was provably
+  dropped by the same screen (employer B Chief of Staff, score below 3).
 - Manual JD captures completed (plan 010 item 14): 4 of 5 partial captures resolved in full — the
-  Nomadic AI marketing site's "Apply" buttons turned out to link straight to public, no-auth Ashby
+  employer B marketing site's "Apply" buttons turned out to link straight to public, no-auth Ashby
   postings (an OK-tier ATS this project already fetches), not a login wall, so all 4 role bodies
   were fetched directly and `config/manual-jds.json` now carries the full text. The 5th
-  (HumanLayer) stays a documented partial: `workatastartup.com` genuinely requires login past the
+  (employer A) stays a documented partial: `workatastartup.com` genuinely requires login past the
   summary shown — confirmed by attempting the site's own "View job" control, which no-opped rather
   than revealing anything — consistent with item 9's finding that this site's own Terms of Use bar
   automated access. **Arc-010 closes with this item — all 13 items shipped.**

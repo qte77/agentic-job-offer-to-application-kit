@@ -79,7 +79,7 @@ Classify every candidate source into one of three tiers. Only **OK** sources shi
     structural ground alone is sufficient for BLOCKED regardless of how that gap resolves.
   - **Hand capture remains available**, unchanged by this finding — a human reading and pasting one
     posting they were entitled to see is governed by conduct, not destination (see below), and this
-    is exactly how HumanLayer's `config/manual-jds.json` entry was already captured.
+    is exactly how employer A's `config/manual-jds.json` entry was already captured.
 - **Berlin Startup Jobs** (#212, 2026-06-30) — `berlinstartupjobs.com/feed/?cat=engineering-tech` RSS;
   `robots.txt` allows `/feed` (GPTBot/ClaudeBot permitted, 10s crawl-delay); ToS §3.13 acknowledges
   crawlers over public listings (only registered *customers* are barred from extraction scripts).
