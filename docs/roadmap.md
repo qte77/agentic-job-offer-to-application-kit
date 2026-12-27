@@ -104,12 +104,11 @@
 - Daily trend granularity — data layer (#187/#188): `trend-snapshot` now also writes
   `public-data/trends-daily.ndjson` (`{date, counts}`), and **weekly is rolled up from the daily buckets**
   (`weekly_from_daily`) so the two series can't disagree; both publish to the `data` branch (aggregate
-  keyword-only). The dashboard Week/Day toggle is deferred to #187 (the daily chart needs accrued
-  history first).
+  keyword-only). The dashboard granularity picker shipped in #285.
 - Monthly trend granularity — data layer (#188): `monthly_from_daily` rolls the same daily buckets up
   into `public-data/trends-monthly.ndjson` (`{month, counts}`, ~12 records/yr), published alongside
   weekly/daily (the `make trends_data` allowlist is now the single `TRENDS_PUBLISH` variable,
-  fail-closed). The dashboard `Monthly` dropdown + same-origin bundle ride with #187 (Wave 3).
+  fail-closed). The dashboard `Monthly` option shipped in #285.
 - Internal refactor epic (#249): models consolidated into `models.py`; a `defaults.py` + tracked
   `config/keywords.json` single source of truth; `ingest.py` split into `sources.py` / `normalize.py`;
   a fail-closed `TRENDS_PUBLISH` allowlist + trends shrink guard; `app.js` split into an orchestrator
@@ -220,17 +219,21 @@
   whether a human could even watch/submit from a session `render_session` renders invisibly. See
   `docs/plans/012-tiered-apply-prefill.md`'s "Scope change" section.
 
+## Shipped since v0.9.1
+
+Released with the next version; the details are in the `changelog.d/` fragments.
+
+- Offer-pack provenance and `ajoa-kit drift-check` (#365, #366).
+- Headless relevance runs (`make relevance_headless`, #342, relevance half) and the opt-in
+  decision-model gate (`chunk --decision-gate`, #462, #463).
+- Link checks on every pack artifact (#526, #530, #541).
+- `ajoa-kit freelance`: private freelancermap searches, off by default (ADR-0002 exception).
+
 ## Next
 
-- Daily + monthly granularity in the trends dashboard (#187/#188 UI half: dropdown + same-origin
-  bundles; the data layers are shipped).
-- Offer-pack provenance: `persist-offer` retains no source, so a hand-edited artifact silently
-  desyncs the pack (#365), and nothing detects the drift (#366).
-- Pack-coverage policy + output-eval (plan 011, ADR-0005): a config-driven pack policy
-  (`config/pack-policy.json` + `ajoa-kit pack-plan`) that guarantees every `score>=N` shortlist JD gets a
-  full pack; deterministic grounding + honesty checks as `persist-offer` sidecars; the tailor prompt
-  encodes the synergy-forward / growth-as-intent voice + a private mitigation/prep layer; dashboard
-  console/network 404 cleanup.
+- Tailor half of the workflow-to-persist hand-off (#342) and the stale-batch guard (#344); the
+  earlier shared design was superseded for the relevance half (#476).
+- `refresh`: confirm at the source that an ad is closed (#562).
 
 ## Later — hardening & reach
 
@@ -244,13 +247,12 @@
 - Optional `posted_at` backfill trend series (#269, deliberately deferred): a survivorship-biased
   historical view alongside (never replacing) the primary `first_seen` series — `posted_at`
   re-buckets past weeks from the currently-open survivor set on every re-scrape, so `first_seen`
-  stays the unbiased primary axis. Revisit gated on the #187/#188 dashboard-granularity UI landing
-  (data layers shipped, UI half — dropdown/toggle — still open).
+  stays the unbiased primary axis. The dashboard granularity UI it waited for has shipped
+  (#285).
 - #71 Vite not adopted — the dashboard stays no-build.
 - Data-contract typing (per ADR-0003): a `JobRecord` model + parse-on-read at the JD / tailor
   boundaries, and config-entry models (the `config/lanes.json` lane source and its
   `persist_scored` membership check both shipped, #195). Backlog ranked in the ADR.
-- ats-check: wire into the tailor pass (#75); re-evaluate the parse-safety regexes (#77).
 - Broaden ingest reach: more JSON aggregators as their robots/ToS clear (jobicy/himalayas/remotive
   — #94 deferred follow-ups). Outlook (#109): the public-directory **read layer** shipped as company
   discovery (#292, yc-oss, local-only); ATS-slug resolution for discovered companies has **also
