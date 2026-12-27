@@ -18,7 +18,7 @@ EMAIL = re.compile(r"(?<![\w.+\[\]-])[\w.+\[\]-]{1,64}@(?:[\w-]{1,63}\.){1,8}[A-
 # Not a person's address: placeholders, bots, GitHub's private-address domain, SSH URLs, file names.
 ALLOWED = re.compile(
     r"(?:.*@(?:.+\.)?example\.(?:com|org|net)|(?:.*\+)?no-?reply@.+"
-    r"|.+@users\.noreply\.github\.com|support@github\.com|.+@qte77\.gha"
+    r"|.+@users\.noreply\.github\.com|(?:support|action|github-actions)@github\.com|.+@qte77\.gha"
     r"|git@.+|.+\.(?:png|jpe?g|svg|gif|webp|js|css|json|tgz|zip))",
     re.IGNORECASE,
 )
@@ -34,8 +34,10 @@ PHONE = re.compile(
     r"|\(\d{3}\) ?\d{3}-\d{4}|\d{3}([-. ])\d{3}\1\d{4}"  # (415) 555-...
     r")(?![\w-])"
 )
-SKIP = re.compile(r"\.lock$|/vendor/")
-SKIP_PATHS = (":(exclude)*.lock", ":(exclude)*/vendor/*")
+SKIP = re.compile(r"\.lock$|(?:^|/)vendor/")
+SKIP_PATHS = (":(exclude)*.lock", ":(exclude)vendor/*", ":(exclude)*/vendor/*")
+# Read every file as text: a .gitattributes entry could otherwise hide one as binary.
+AS_TEXT = ("--text", "--no-textconv", "--no-ext-diff", "--no-color")
 
 
 def findings(text: str) -> list[str]:
@@ -46,13 +48,9 @@ def findings(text: str) -> list[str]:
 
 
 def _git(root: Path, *args: str) -> str:
-    return subprocess.run(  # noqa: S603 - fixed command, no shell
-        ["git", *args],  # noqa: S607 - git from PATH
-        cwd=root,
-        check=True,
-        capture_output=True,
-        encoding="utf-8",
-    ).stdout
+    # Decoded here: text mode would turn a bare carriage return in a file into a new diff line.
+    out = subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout  # noqa: S603, S607 - fixed command, git from PATH
+    return out.decode("utf-8", "surrogateescape")  # keeps odd file names usable
 
 
 def scan_files(root: Path) -> list[str]:
@@ -70,6 +68,23 @@ def scan_files(root: Path) -> list[str]:
     return found
 
 
+def _added(diff: str) -> list[str]:
+    """Return the added lines of a diff, without the file names above each file's first @@ line.
+
+    A merge has one marker column per parent, and one @ more per parent in its @@@ line.
+    """
+    lines: list[str] = []
+    columns = 0
+    for line in diff.split("\n"):
+        if line.startswith("diff --"):
+            columns = 0
+        elif line.startswith("@@"):
+            columns = len(line) - len(line.lstrip("@")) - 1
+        elif "+" in line[:columns]:
+            lines.append(line[columns:])
+    return lines
+
+
 def scan_commits(commits: str, root: Path) -> list[str]:
     """Check author, committer, message and added lines of each commit in a range.
 
@@ -78,9 +93,9 @@ def scan_commits(commits: str, root: Path) -> list[str]:
     found: list[str] = []
     for sha in _git(root, "rev-list", "--abbrev-commit", commits, "--").split():
         head = _git(root, "show", "-s", "--format=%an%n%ae%n%cn%n%ce%n%B", sha)
-        diff = _git(root, "show", "--format=", "--unified=0", sha, "--", ".", *SKIP_PATHS)
-        added = [line[1:] for line in diff.split("\n") if line.startswith("+")]
-        kinds = {kind for line in [*head.split("\n"), *added] for kind in findings(line)}
+        show = ("show", "--format=", "--unified=0", *AS_TEXT)
+        diff = _git(root, *show, sha, "--", ".", *SKIP_PATHS)
+        kinds = {kind for line in [*head.split("\n"), *_added(diff)] for kind in findings(line)}
         found += [f"commit {sha}: {kind}" for kind in sorted(kinds)]
     return found
 
@@ -90,7 +105,7 @@ def main(args: list[str]) -> int:
     root = Path(__file__).resolve().parents[1]
     found = scan_files(root) + [line for commits in args for line in scan_commits(commits, root)]
     for line in found:
-        print(f"check_contact_data: {line}")
+        print(f"check_contact_data: {line}".encode(errors="replace").decode())
     if found:
         print("Remove it, or use an example.org address or your GitHub noreply address.")
     return 1 if found else 0

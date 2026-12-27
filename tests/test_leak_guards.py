@@ -222,6 +222,7 @@ def test_contact_data_is_found(text: str) -> None:
         "git@github.com:qte77/polyfetch-scrape.git",
         "icon@2x.png chart.js@latest.tgz",
         "+1 2026-12-27 06:00, +3 (2026-12-27)",
+        "Co-authored-by: github-actions <github-actions@github.com>, action@github.com",
     ],
 )
 def test_placeholders_and_plain_numbers_pass(text: str) -> None:
@@ -258,6 +259,74 @@ def test_text_added_and_removed_again_is_still_found(tmp_path: Path) -> None:
     commit(f"{REAL_MAIL}\n")
     commit("clean\n")
     assert len(contact.scan_commits(f"{base}..HEAD", tmp_path)) == 1
+
+
+@pytest.fixture
+def history(tmp_path: Path) -> Path:
+    _git(tmp_path, "init", "-q")
+    _commit_all(tmp_path)
+    return tmp_path
+
+
+def _commit_all(root: Path) -> None:
+    _git(root, "add", "-A")
+    ident = ("-c", "user.name=t", "-c", "user.email=t@example.org")
+    _git(root, *ident, "commit", "-q", "--allow-empty", "-m", "x")
+
+
+@pytest.mark.parametrize(
+    ("attributes", "before"),
+    [("*.md -diff", b""), ("* binary", b""), ("", b"\0\n"), ("", b"caf\xe9 ")],
+    ids=["no-diff", "binary", "nul-byte", "latin-1"],
+)
+def test_files_git_does_not_show_as_text_are_checked(
+    history: Path, attributes: str, before: bytes
+) -> None:
+    (history / ".gitattributes").write_text(attributes)
+    (history / "a.md").write_bytes(before + REAL_MAIL.encode())
+    _commit_all(history)
+    assert len(contact.scan_commits("HEAD~1..HEAD", history)) == 1
+
+
+@pytest.mark.parametrize("before", ["x\r", "x\rdiff --\n"])
+def test_text_after_a_bare_carriage_return_is_checked(history: Path, before: str) -> None:
+    (history / "a.md").write_bytes((before + REAL_MAIL).encode())
+    _commit_all(history)
+    assert len(contact.scan_commits("HEAD~1..HEAD", history)) == 1
+
+
+def test_a_file_name_that_is_not_utf8_does_not_hide_the_file(history: Path) -> None:
+    (history / os.fsdecode(b"caf\xe9.md")).write_text(REAL_MAIL)
+    _commit_all(history)
+    assert len(contact.scan_files(history)) == 1
+
+
+def test_text_added_while_resolving_a_merge_is_checked(history: Path) -> None:
+    main = _git(history, "branch", "--show-current").strip()
+    for branch in ("side", main):
+        _git(history, "checkout", "-q", *(["-b"] if branch == "side" else []), branch)
+        (history / "a.md").write_text(branch)
+        _commit_all(history)
+    with pytest.raises(subprocess.CalledProcessError):
+        _git(history, "merge", "-q", "side")
+    (history / "a.md").write_text("+49 " + "170 1234567")
+    _commit_all(history)
+    assert len(contact.scan_commits("HEAD~1..HEAD", history)) == 1
+
+
+def test_file_names_and_vendored_files_do_not_count(history: Path) -> None:
+    (history / f"getty{AT}tty1.service").write_text("a")
+    (history / "vendor").mkdir()
+    (history / "vendor/a.txt").write_text(REAL_MAIL)
+    _commit_all(history)
+    assert contact.scan_commits("HEAD~1..HEAD", history) == []
+    assert contact.scan_files(history) == []
+
+
+def test_an_added_line_that_looks_like_a_diff_header_is_checked(history: Path) -> None:
+    (history / "a.md").write_text(f"++ {REAL_MAIL}\n")
+    _commit_all(history)
+    assert len(contact.scan_commits("HEAD~1..HEAD", history)) == 1
 
 
 def test_a_very_long_word_does_not_hang_the_scan() -> None:
