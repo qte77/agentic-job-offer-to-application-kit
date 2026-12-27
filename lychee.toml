@@ -13,6 +13,9 @@
 #     readme.io SPA that returns 404 to non-browser HTTP clients (lychee, WebFetch) while
 #     rendering fine for humans; the applicationForm.submit citation in research.md §Delivery
 #     is valid. Ashby's /docs/ pages resolve normally and stay checked.
+#   - img.shields.io — README badge images. The service times out for CI runners now and then,
+#     which failed the link check on main repeatedly on 2026-12-27; a badge is
+#     decoration, not a reference.
 # A 429 is a throttle, not a broken link. CI runners share datacenter IPs, so hosts like
 # readthedocs rate-limit them while the same URL resolves fine for a human — treating that as an
 # error fails the build on a link that is demonstrably alive. Same reasoning as
@@ -26,6 +29,7 @@ exclude = [
     "^https://eur-lex\\.europa\\.eu/",
     "^https://(www\\.)?edpb\\.europa\\.eu/",
     "^https://developers\\.ashbyhq\\.com/reference/",
+    "^https://img\\.shields\\.io/",
 ]
 
 # Git-ignored local artifact dirs (absent in a CI checkout; excluded so a local
