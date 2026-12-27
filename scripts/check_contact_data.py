@@ -48,14 +48,9 @@ def findings(text: str) -> list[str]:
 
 
 def _git(root: Path, *args: str) -> str:
-    return subprocess.run(  # noqa: S603 - fixed command, no shell
-        ["git", *args],  # noqa: S607 - git from PATH
-        cwd=root,
-        check=True,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-    ).stdout
+    # Decoded here: text mode would turn a bare carriage return in a file into a new diff line.
+    out = subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout  # noqa: S603, S607 - fixed command, git from PATH
+    return out.decode("utf-8", "surrogateescape")  # keeps odd file names usable
 
 
 def scan_files(root: Path) -> list[str]:
@@ -74,14 +69,19 @@ def scan_files(root: Path) -> list[str]:
 
 
 def _added(diff: str) -> list[str]:
-    """Return the added lines of a diff, without the file names above each file's first @@ line."""
+    """Return the added lines of a diff, without the file names above each file's first @@ line.
+
+    A merge has one marker column per parent, and one @ more per parent in its @@@ line.
+    """
     lines: list[str] = []
-    in_hunk = False
+    columns = 0
     for line in diff.split("\n"):
-        if line.startswith(("diff --", "@@")):
-            in_hunk = line.startswith("@@")
-        elif in_hunk and line.startswith("+"):
-            lines.append(line[1:])
+        if line.startswith("diff --"):
+            columns = 0
+        elif line.startswith("@@"):
+            columns = len(line) - len(line.lstrip("@")) - 1
+        elif "+" in line[:columns]:
+            lines.append(line[columns:])
     return lines
 
 
@@ -105,7 +105,7 @@ def main(args: list[str]) -> int:
     root = Path(__file__).resolve().parents[1]
     found = scan_files(root) + [line for commits in args for line in scan_commits(commits, root)]
     for line in found:
-        print(f"check_contact_data: {line}")
+        print(f"check_contact_data: {line}".encode(errors="replace").decode())
     if found:
         print("Remove it, or use an example.org address or your GitHub noreply address.")
     return 1 if found else 0

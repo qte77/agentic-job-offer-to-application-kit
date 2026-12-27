@@ -222,7 +222,7 @@ def test_contact_data_is_found(text: str) -> None:
         "git@github.com:qte77/polyfetch-scrape.git",
         "icon@2x.png chart.js@latest.tgz",
         "+1 2026-12-27 06:00, +3 (2026-12-27)",
-        "Co-authored-by: github-actions <github-actions@github.com>",
+        "Co-authored-by: github-actions <github-actions@github.com>, action@github.com",
     ],
 )
 def test_placeholders_and_plain_numbers_pass(text: str) -> None:
@@ -284,6 +284,32 @@ def test_files_git_does_not_show_as_text_are_checked(
 ) -> None:
     (history / ".gitattributes").write_text(attributes)
     (history / "a.md").write_bytes(before + REAL_MAIL.encode())
+    _commit_all(history)
+    assert len(contact.scan_commits("HEAD~1..HEAD", history)) == 1
+
+
+@pytest.mark.parametrize("before", ["x\r", "x\rdiff --\n"])
+def test_text_after_a_bare_carriage_return_is_checked(history: Path, before: str) -> None:
+    (history / "a.md").write_bytes((before + REAL_MAIL).encode())
+    _commit_all(history)
+    assert len(contact.scan_commits("HEAD~1..HEAD", history)) == 1
+
+
+def test_a_file_name_that_is_not_utf8_does_not_hide_the_file(history: Path) -> None:
+    (history / os.fsdecode(b"caf\xe9.md")).write_text(REAL_MAIL)
+    _commit_all(history)
+    assert len(contact.scan_files(history)) == 1
+
+
+def test_text_added_while_resolving_a_merge_is_checked(history: Path) -> None:
+    main = _git(history, "branch", "--show-current").strip()
+    for branch in ("side", main):
+        _git(history, "checkout", "-q", *(["-b"] if branch == "side" else []), branch)
+        (history / "a.md").write_text(branch)
+        _commit_all(history)
+    with pytest.raises(subprocess.CalledProcessError):
+        _git(history, "merge", "-q", "side")
+    (history / "a.md").write_text("+49 " + "170 1234567")
     _commit_all(history)
     assert len(contact.scan_commits("HEAD~1..HEAD", history)) == 1
 
