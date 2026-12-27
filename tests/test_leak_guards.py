@@ -96,7 +96,7 @@ def clone(tmp_path: Path) -> Path:
     _git(work, "config", "user.name", "t")
     _git(work, "config", "user.email", "t@example.org")
     _git(work, "remote", "add", "origin", str(tmp_path / "origin.git"))
-    _write_week(work, {"python": 1})
+    _write_week(work, {"engineer": 1})
     return work
 
 
