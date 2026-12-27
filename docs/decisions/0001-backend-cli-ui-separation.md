@@ -91,8 +91,10 @@ branch JSON; EyeRest-themed (see Brand below). Forks the
 ### HARD GATE — PII (kit-specific; no `analyze-stock-kpi` analogue)
 
 Job data is third-party PII. **No job data reaches a public `data`
-branch or the UI without pseudonymization** (`pseudonymize-text`,
-roadmap "Later"). Layer 4 consumes only pseudonymized corpora. Real
+branch or the published UI.** Only aggregate counts do, and
+`make trends_data` checks their content before the push. (Amended
+2026-12-27: the pseudonymization step first planned here was never
+built, so nothing may rely on it.) Real
 applicant PII (name/contact/work-history) stays out of the repo —
 uncommitted `config/`, injected at run time.
 
@@ -112,7 +114,7 @@ The UI uses the EyeRest tokens from `qte77/qte77/brand/DESIGN.md`
 - A real entry point (`ajoa-kit`) replaces ad-hoc module invocation.
 - New runtime deps: `pydantic` + `pydantic-settings` (today only
   `defusedxml`). Aligns with the kit convention "pydantic for settings".
-- UI work is gated behind PII pseudonymization.
+- The published UI shows aggregates and synthetic data only.
 - The `cc-workflow-*.js` tier is explicitly **not** the CLI — keeps the
   two from being conflated as the kit grows.
 

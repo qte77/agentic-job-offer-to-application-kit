@@ -65,7 +65,7 @@
 - PII-free trends relocation (#210): the publishable keyword-only trends moved out of the PII dir
   `results/` into a dedicated git-ignored `public-data/` (`AJOA_PUBLIC_DATA_DIR`), so `results/` is now
   **exclusively PII**. `make trends_data` builds the `data`-branch tree from `public-data/` and a
-  **tree-allowlist guard** aborts the push if anything other than `public-data/trends{,-daily}.ndjson`
+  **tree-allowlist guard** aborts the push if anything other than `public-data/{trends,hiring}*.ndjson`
   slipped in — the publish boundary is now structural + enforced, not just conventional.
 - UI theming converged on the qte77 brand (#112/#117): EyeRest tokens, `qte77-theme` storage key,
   system/light/dark cycle, `.sr-only` clip-path; Inter now served as WOFF2 (TTF fallback).
@@ -79,7 +79,7 @@
   `workflow_dispatch`) that dedup-merges each pull into a running `results/corpus.json` via the
   4-state `merge_corpus()` (new/changed/unchanged/delisted; first_seen/last_seen/content_hash; CLI
   `ajoa-kit ingest --merge`), buckets trends by `first_seen`, and pushes the aggregate keyword-only
-  trends to the `data` branch — corpus kept as a private cross-run artifact (no PII on any branch),
+  trends to the `data` branch — corpus kept as a cross-run artifact (public job ads, downloadable),
   polyfetch borrowed via a public-repo checkout. Dispatch-verified end-to-end (4248 JDs; trends
   preserved).
 - Daily offer digest (#175): a local-only "what changed today" report over the corpus

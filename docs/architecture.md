@@ -34,9 +34,9 @@ flowchart TD
   dndjson -->|aggregate only| dbranch
 ```
 
-Everything under `results/` stays private (git-ignored locally; a private GHA artifact across runs) —
-it is now **exclusively PII**. The keyword-only `week + counts` trends are written to `public-data/`
-(PII-free) and are the only data that crosses to the public `data` branch — see
+Everything under `results/` stays off every branch (git-ignored locally; a GHA artifact across runs, which anyone signed in to GitHub can download on a public repo) —
+it holds your private application data, plus public job ads that can name a recruiter or their contact
+details. The aggregate counts are written to `public-data/` (PII-free) and are the only data that crosses to the public `data` branch — see
 [Systems & data boundaries](#systems--data-boundaries).
 
 Run-once upstream: `cc-workflow-evidence-library.js` → `results/evidence-library.json`.
@@ -162,7 +162,7 @@ pydantic `Lane` + `load_lanes`), the `persist_scored` lane-membership check agai
 - **Record factory** — `normalize.record()` is the single fixed-shape dict every adapter emits
   (`canonical_url` applied at construction).
 - **Run-scoped artifacts** — `results/` is git-ignored and handed between steps (and across CI runs) as
-  a private GHA artifact, never inlined into the orchestrator.
+  a GHA artifact, never inlined into the orchestrator.
 - **Defensive `args` parse** — each L3 workflow script `JSON.parse`s `args` when the Workflow tool
   passes it as a string.
 - **Pydantic for published / config contracts** — `WeekCounts` (keeps JD content out of the trends feed
@@ -177,12 +177,19 @@ daily `ingest-daily` cron); the orphan `data` branch; gh-pages (the dashboard).
 **Data / PII boundary** (paths in [Data layout](#data-layout)):
 
 - `config/` and `results/` are git-ignored — your inputs and every generated artifact stay off `main`.
-- The corpus crosses runs only as a **private GHA artifact**; the local-only `daily-summary.md` (#175)
+- The corpus crosses runs only as a **GHA artifact**. On a public repo that is **not private**: it holds only
+  public job ads, no candidate data. Those ads can include a recruiter's contact details. The local-only `daily-summary.md` (#175)
   names companies/titles and is never uploaded or pushed.
-- `results/` is **exclusively PII**; the publishable keyword-only `week + counts` trends live in a
+- `results/` is private; the publishable aggregate counts live in a
   separate git-ignored, PII-free **`public-data/`** dir (#210). Only those reach the **`data` branch**
   — `make trends_data` builds the tree from `public-data/` and a **tree-allowlist guard** aborts the
-  push unless it contains only `public-data/trends{,-daily}.ndjson`, so nothing else can ride along.
+  push unless it contains only the six `TRENDS_PUBLISH` files, `scripts/check_trends.py` refuses any content that is not a
+  committed keyword or `place · field` count (it knows the fields, but can't tell a place from other short
+  text), and a local push needs `TRENDS_LOCAL=1`.
+- `scripts/check_contact_data.py` fails CI on an email address or phone number in a tracked file, or
+  in the author, committer, message or added lines of new commits. It runs after the push, so run
+  `python3 scripts/check_contact_data.py origin/main..HEAD` first. It covers common German, Swiss and US
+  phone formats, and cannot recognise names or CV text.
 - **No automated submission** — the pipeline ends at a human-reviewed prefill pack; there is no
   auto-submit path.
 
@@ -274,7 +281,7 @@ single source of truth that AGENTS.md, README.md, and SECURITY.md link to:
 
 **Corpus durability — accepted limitation (#191).** `results/corpus.json` — the source of every JD's
 `first_seen`, which the digest (#175) and the keyword/hiring trend series bucket by — persists **only**
-as a private GitHub Actions artifact (90-day retention), restored each `ingest-daily` run. The
+as a GitHub Actions artifact (90-day retention), restored each `ingest-daily` run. The
 *aggregate* series on the `data` branch are durable; the corpus itself is not. If the daily cron lapses
 longer than the retention window (repo dormant, Actions disabled, billing), the next restore finds
 nothing → the corpus rebuilds from empty → every JD is re-stamped `first_seen = run date`: a one-off

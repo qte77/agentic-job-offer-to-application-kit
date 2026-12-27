@@ -6,7 +6,7 @@ name: Deploy Pages
 # the PII-free aggregate trends ({week,counts}) pulled from the `data` branch at
 # deploy time, so the live charts render real data without a fragile cross-origin
 # runtime fetch (raw.githubusercontent is rate-limited / blocked on some networks).
-# The live *shortlist* stays gated on #52 (PII); aggregate trends are not.
+# The real shortlist is never published (PII).
 #
 # Deploys on every push to main/data (no `paths:` filter): `make trends_data`
 # force-pushes a PARENTLESS commit to the `data` branch, so GitHub has no parent

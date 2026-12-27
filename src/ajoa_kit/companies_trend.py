@@ -24,6 +24,7 @@ Run::
 from __future__ import annotations
 
 import json
+import re
 from typing import TYPE_CHECKING
 
 from ajoa_kit.companies import _field, parse_geo
@@ -44,6 +45,11 @@ if TYPE_CHECKING:
 # mirrors the dashboard's geo rendering; it lives only inside the JSON value, never a path.
 _SEP = " · "
 
+# The place comes from the ad as written. A link, address, long number or very long text is no
+# place, and `scripts/check_trends.py` would refuse to publish it.
+_NOT_A_PLACE = re.compile(r"@|://|www\.|(?:\d[ ()./-]{0,2}){7}")
+_MAX_PLACE = 150
+
 
 def geo_field_key(job: dict, lane_by_id: dict[str, str]) -> str:
     """Build the publishable ``"<city>, <region> · <field>"`` bucket key (region omitted if absent).
@@ -53,7 +59,9 @@ def geo_field_key(job: dict, lane_by_id: dict[str, str]) -> str:
     company name by construction — this is what may reach the ``data`` branch.
     """
     city, region = parse_geo(job.get("location", ""), job.get("remote"), job.get("source", ""))
-    geo = f"{city}, {region}" if region else city
+    geo = re.sub(r"[\r\n]+", " ", f"{city}, {region}" if region else city)
+    if len(geo) > _MAX_PLACE or _NOT_A_PLACE.search(geo):
+        geo = "Unknown"
     return f"{geo}{_SEP}{_field(job, lane_by_id)}"
 
 

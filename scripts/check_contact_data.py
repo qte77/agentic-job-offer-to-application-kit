@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Find email addresses and phone numbers in tracked files and, given a range, in commits.
+
+    python3 scripts/check_contact_data.py                 # tracked files
+    python3 scripts/check_contact_data.py <base>..<head>  # plus those commits
+
+Standard library only. Messages say where the text is, never what it is: CI logs are public.
+"""
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import unquote
+
+# Bounded, and started only at a word start, so that a very long word stays cheap.
+EMAIL = re.compile(r"(?<![\w.+\[\]-])[\w.+\[\]-]{1,64}@(?:[\w-]{1,63}\.){1,8}[A-Za-z]{2,24}")
+# Not a person's address: placeholders, bots, GitHub's private-address domain, SSH URLs, file names.
+ALLOWED = re.compile(
+    r"(?:.*@(?:.+\.)?example\.(?:com|org|net)|(?:.*\+)?no-?reply@.+"
+    r"|.+@users\.noreply\.github\.com|support@github\.com|.+@qte77\.gha"
+    r"|git@.+|.+\.(?:png|jpe?g|svg|gif|webp|js|css|json|tgz|zip))",
+    re.IGNORECASE,
+)
+_GAP = r"[ \u00a0\u202f./()\u2010-\u2013-]"
+PHONE = re.compile(
+    r"(?:(?<![\w+])\+|(?<![\w+./=-])00)(?=[1-9])"  # +49 170 ..., 0049 170 ...
+    rf"(?!\d{{1,3}}{_GAP}{{1,2}}\d{{4}}-\d\d-\d\d)"  # not a count before a date
+    rf"\d{{1,3}}{_GAP}{{0,3}}\d(?:{_GAP}{{0,2}}\d){{6,12}}(?![\w-])"
+    r"|(?<![\w+./=-])(?:"
+    r"\(?0[1-9]\d{1,3}\)?[ /-]\d{6,8}"  # 0170/...
+    r"|0[1-9]\d{1,2} \d{3,4} (?:\d{4}|\d\d \d\d)"  # 079 ... .. ..
+    r"|01[567]\d{8,9}"  # German mobile without gaps
+    r"|\(\d{3}\) ?\d{3}-\d{4}|\d{3}([-. ])\d{3}\1\d{4}"  # (415) 555-...
+    r")(?![\w-])"
+)
+SKIP = re.compile(r"\.lock$|/vendor/")
+SKIP_PATHS = (":(exclude)*.lock", ":(exclude)*/vendor/*")
+
+
+def findings(text: str) -> list[str]:
+    """Return the kind of each piece of contact data in one line or message."""
+    text = unquote(text)  # %40 in links
+    mails = [m.group() for m in EMAIL.finditer(text) if not ALLOWED.fullmatch(m.group())]
+    return ["email address"] * len(mails) + ["phone number"] * len(PHONE.findall(text))
+
+
+def _git(root: Path, *args: str) -> str:
+    return subprocess.run(  # noqa: S603 - fixed command, no shell
+        ["git", *args],  # noqa: S607 - git from PATH
+        cwd=root,
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+    ).stdout
+
+
+def scan_files(root: Path) -> list[str]:
+    """Check every tracked text file."""
+    found: list[str] = []
+    for name in _git(root, "ls-files", "-z").split("\0"):
+        path = root / name
+        if not name or SKIP.search(name) or not path.is_file():
+            continue
+        data = path.read_bytes()
+        if b"\0" in data:
+            continue
+        for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+            found += [f"{name}:{number}: {kind}" for kind in findings(line)]
+    return found
+
+
+def scan_commits(commits: str, root: Path) -> list[str]:
+    """Check author, committer, message and added lines of each commit in a range.
+
+    Text added in one commit and removed in the next stays public, so files alone are not enough.
+    """
+    found: list[str] = []
+    for sha in _git(root, "rev-list", "--abbrev-commit", commits, "--").split():
+        head = _git(root, "show", "-s", "--format=%an%n%ae%n%cn%n%ce%n%B", sha)
+        diff = _git(root, "show", "--format=", "--unified=0", sha, "--", ".", *SKIP_PATHS)
+        added = [line[1:] for line in diff.split("\n") if line.startswith("+")]
+        kinds = {kind for line in [*head.split("\n"), *added] for kind in findings(line)}
+        found += [f"commit {sha}: {kind}" for kind in sorted(kinds)]
+    return found
+
+
+def main(args: list[str]) -> int:
+    """Print every finding; return 1 if there is one."""
+    root = Path(__file__).resolve().parents[1]
+    found = scan_files(root) + [line for commits in args for line in scan_commits(commits, root)]
+    for line in found:
+        print(f"check_contact_data: {line}")
+    if found:
+        print("Remove it, or use an example.org address or your GitHub noreply address.")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
