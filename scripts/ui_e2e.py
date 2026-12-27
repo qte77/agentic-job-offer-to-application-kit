@@ -96,8 +96,9 @@ COMPANY_KEYS = ["Acme", "Bolt", "Zeta", "Nova"]
 # Ads the pipeline could not place: part of every total, never drawn as a line.
 HIDDEN_KEYS = ["Unknown · unscored", "Berlin, DE · unscored", "Unknown · engineering"]
 # The first bucket each granularity may draw (week 26 is the first big ingest, not the market).
-LABEL = {"week": r"\d{4}-W\d{2}", "day": r"\d{4}-\d{2}-\d{2}", "month": r"\d{4}-\d{2}"}
 FIRST_BUCKET = {"week": "2026-W27", "day": "2026-06-29", "month": "2026-07"}
+# What a bucket label looks like in each granularity.
+LABEL = {"week": r"\d{4}-W\d{2}", "day": r"\d{4}-\d{2}-\d{2}", "month": r"\d{4}-\d{2}"}
 
 # A minimal real-shaped shortlist.json (bare array — build_ui_shortlist.py's real output shape) so
 # LOCAL exercises loadRealShortlist's actual fetch path, not the demo.json fallback (arc-011 Slice

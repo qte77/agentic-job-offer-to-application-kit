@@ -49,8 +49,8 @@ make trends_data                 # push public-data/trends.ndjson -> the `data` 
 
 `make preview` serves a **throwaway copy** of `ui/` with the real trends injected into it (mirroring
 the deploy) — so the **local** dashboard shows real data same-origin while the source `ui/` stays
-**data-free**. Offline-first: it prefers a local `public-data/trends.ndjson` or `data`-branch ref and only
-fetches as a last resort. `?base=<raw-url>` still forces a specific cross-origin source.
+**data-free**. All six trend files come from one place: `public-data/` when it holds all of them,
+else the `data` branch, which it fetches first. `?base=<raw-url>` still forces a specific cross-origin source.
 
 `?base=` takes a **raw base URL** — e.g. `https://raw.githubusercontent.com/<owner>/<repo>/<branch>`,
 to which `/public-data/trends.ndjson` is appended. To point the dashboard at a different branch or fork,
