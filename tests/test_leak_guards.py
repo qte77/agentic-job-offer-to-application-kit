@@ -54,6 +54,7 @@ def test_keyword_records_pass(record: dict) -> None:
         '{"week": "2026-W30", "counts": {"python": "many"}}',
         '{"week": "2026-W30", "counts": {"python": true}}',
         '{"week": "2026-W30", "counts": {"private word": 1}}',
+        '{"week": "2026-W30", "counts": {"private word": 1}, "counts": {"ai": 1}}',
     ],
 )
 def test_anything_but_known_keyword_counts_is_refused(line: str) -> None:
@@ -71,6 +72,7 @@ def test_hiring_keys_need_a_place_and_a_known_field() -> None:
     assert check("Berlin · Head of Sales at X")
     assert check(f"{REAL_MAIL} · ml")
     assert check("https://jobs.example.com/1 · ml")
+    assert check("Jane Doe 079 " + "123 45 67 · ml")
 
 
 def test_a_refusal_does_not_repeat_the_refused_text() -> None:
@@ -96,8 +98,14 @@ def clone(tmp_path: Path) -> Path:
     _git(work, "config", "user.name", "t")
     _git(work, "config", "user.email", "t@example.org")
     _git(work, "remote", "add", "origin", str(tmp_path / "origin.git"))
+    _commit_config(work)
     _write_week(work, {"engineer": 1})
     return work
+
+
+def _commit_config(work: Path) -> None:
+    _git(work, "add", "config")
+    _git(work, "commit", "-q", "-m", "config")
 
 
 def _write_week(work: Path, counts: dict[str, int]) -> None:
@@ -142,7 +150,35 @@ def test_a_keyword_dropped_from_the_config_does_not_block_its_published_history(
 ) -> None:
     assert _publish(clone, GITHUB_ACTIONS="true").returncode == 0
     (clone / "config/keywords.json").write_text('{"interest": ["ai"], "title_roles": []}')
+    _commit_config(clone)
     assert _publish(clone, GITHUB_ACTIONS="true").returncode == 0
+
+    # Once the branch is deleted, its old names are no longer allowed.
+    _git(clone.parent / "origin.git", "update-ref", "-d", "refs/heads/data")
+    assert _publish(clone, GITHUB_ACTIONS="true").returncode != 0
+    assert not _published(clone)
+
+
+def test_an_uncommitted_keyword_is_not_published(clone: Path) -> None:
+    path = clone / "config/keywords.json"
+    path.write_text('{"interest": ["private word"], "title_roles": []}')
+    _write_week(clone, {"private word": 1})
+    assert _publish(clone, GITHUB_ACTIONS="true").returncode != 0
+    assert not _published(clone)
+
+
+def test_an_upper_case_keyword_matches_its_lower_case_count(clone: Path) -> None:
+    (clone / "config/keywords.json").write_text('{"interest": ["RAG"], "title_roles": []}')
+    _commit_config(clone)
+    _write_week(clone, {"rag": 1})
+    assert _publish(clone, GITHUB_ACTIONS="true").returncode == 0
+
+
+def test_nothing_is_published_when_the_data_branch_cannot_be_read(clone: Path) -> None:
+    _git(clone, "remote", "set-url", "origin", str(clone / "missing.git"))
+    refused = _publish(clone, GITHUB_ACTIONS="true")
+    assert refused.returncode != 0
+    assert "cannot read the data branch" in refused.stdout
 
 
 # --- contact data in committed text --------------------------------------------------------------
@@ -157,6 +193,16 @@ def test_a_keyword_dropped_from_the_config_does_not_block_its_published_history(
         "+1 (415) " + "555-0134",
         "0170/" + "1234567",
         "(415) " + "555-0134",
+        "079 " + "123 45 67",
+        "0170 " + "123 4567",
+        "030 " + "1234 5678",
+        "(0170) " + "1234567",
+        "0170" + "1234567",
+        "0041 79 " + "123 45 67",
+        "415." + "555.0134",
+        "?tel=+4179" + "1234567",
+        "+41\u00a079\u00a0" + "123\u00a045\u00a067",
+        REAL_MAIL.replace(AT, "%40"),
     ],
 )
 def test_contact_data_is_found(text: str) -> None:
@@ -173,6 +219,9 @@ def test_contact_data_is_found(text: str) -> None:
         "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
         "2026-12-27 06:00, 1,234,567 ads, W27 to 2026-W52",
         "https://stripe.com/jobs/8047789?gh_jid=8047789",
+        "git@github.com:qte77/polyfetch-scrape.git",
+        "icon@2x.png chart.js@latest.tgz",
+        "+1 2026-12-27 06:00, +3 (2026-12-27)",
     ],
 )
 def test_placeholders_and_plain_numbers_pass(text: str) -> None:
@@ -195,6 +244,24 @@ def test_commit_authors_and_messages_are_checked(tmp_path: Path) -> None:
     found = contact.scan_commits(f"{base}..HEAD", tmp_path)
     assert len(found) == 2
     assert REAL_MAIL not in " ".join(found)
+
+
+def test_text_added_and_removed_again_is_still_found(tmp_path: Path) -> None:
+    def commit(text: str) -> None:
+        (tmp_path / "a.md").write_text(text)
+        _git(tmp_path, "add", "a.md")
+        _git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-qm", "x")
+
+    _git(tmp_path, "init", "-q")
+    commit("start\n")
+    base = _git(tmp_path, "rev-parse", "HEAD").strip()
+    commit(f"{REAL_MAIL}\n")
+    commit("clean\n")
+    assert len(contact.scan_commits(f"{base}..HEAD", tmp_path)) == 1
+
+
+def test_a_very_long_word_does_not_hang_the_scan() -> None:
+    assert contact.findings("a" * 500_000) == []
 
 
 def test_no_contact_data_in_tracked_files() -> None:

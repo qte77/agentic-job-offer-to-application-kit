@@ -35,8 +35,8 @@ flowchart TD
 ```
 
 Everything under `results/` stays off every branch (git-ignored locally; a GHA artifact across runs, which anyone signed in to GitHub can download on a public repo) —
-it is now **exclusively PII**. The keyword-only `week + counts` trends are written to `public-data/`
-(PII-free) and are the only data that crosses to the public `data` branch — see
+it holds your private application data, plus public job ads that can name a recruiter or their contact
+details. The aggregate counts are written to `public-data/` (PII-free) and are the only data that crosses to the public `data` branch — see
 [Systems & data boundaries](#systems--data-boundaries).
 
 Run-once upstream: `cc-workflow-evidence-library.js` → `results/evidence-library.json`.
@@ -178,15 +178,18 @@ daily `ingest-daily` cron); the orphan `data` branch; gh-pages (the dashboard).
 
 - `config/` and `results/` are git-ignored — your inputs and every generated artifact stay off `main`.
 - The corpus crosses runs only as a **GHA artifact**. On a public repo that is **not private**: it holds only
-  public job ads, no candidate data. The local-only `daily-summary.md` (#175)
+  public job ads, no candidate data. Those ads can include a recruiter's contact details. The local-only `daily-summary.md` (#175)
   names companies/titles and is never uploaded or pushed.
-- `results/` is **exclusively PII**; the publishable keyword-only `week + counts` trends live in a
+- `results/` is private; the publishable aggregate counts live in a
   separate git-ignored, PII-free **`public-data/`** dir (#210). Only those reach the **`data` branch**
   — `make trends_data` builds the tree from `public-data/` and a **tree-allowlist guard** aborts the
   push unless it contains only the six `TRENDS_PUBLISH` files, `scripts/check_trends.py` refuses any content that is not a
-  known keyword or place-and-field count, and a local push needs `TRENDS_LOCAL=1`.
+  committed keyword or `place · field` count (it knows the fields, but can't tell a place from other short
+  text), and a local push needs `TRENDS_LOCAL=1`.
 - `scripts/check_contact_data.py` fails CI on an email address or phone number in a tracked file, or
-  in the author, committer or message of a PR's commits. It cannot recognise names or CV text.
+  in the author, committer, message or added lines of new commits. It runs after the push, so run
+  `python3 scripts/check_contact_data.py origin/main..HEAD` first. It covers common German, Swiss and US
+  phone formats, and cannot recognise names or CV text.
 - **No automated submission** — the pipeline ends at a human-reviewed prefill pack; there is no
   auto-submit path.
 

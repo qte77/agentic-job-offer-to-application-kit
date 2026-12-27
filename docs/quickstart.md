@@ -139,7 +139,8 @@ The tracked `config/keywords.json` (`{"interest": [...], "title_roles": [...]}`)
 pre-filter vocabulary (#249) — edit it to change what's tracked, but **keep it non-identifying**:
 its terms become the published trend keys on the live dashboard. For a personal/private vocabulary,
 point `AJOA_CONFIG_DIR` at your own config dir instead, and don't publish the
-result: `make trends_data` refuses keywords that are not in the tracked file. `trend-snapshot` then writes an aggregate, keyword-only per-ISO-week record to
+result: `make trends_data` refuses keywords that are neither committed there nor already published.
+`trend-snapshot` then writes an aggregate, keyword-only per-ISO-week record to
 `public-data/trends.ndjson` (no JD/PII), and pushing it to the `data` branch re-triggers the Pages deploy
 to bundle it **same-origin** into the published site (so the live charts load reliably — no
 cross-origin runtime fetch) — commands in

@@ -171,7 +171,14 @@ trends_data: ## Push $(TRENDS_PUBLISH) to the `data` branch (real trends for the
 	# absent) series — a silently-failed restore would otherwise wipe accumulated history on the
 	# force-push (how the pre-#210 weekly history was lost). One NDJSON line == one bucket.
 	# TRENDS_FORCE=1 skips the guard for an intentional prune.
-	git fetch -q origin data 2>/dev/null || true
+	# Both guards compare with the live branch, so a failed fetch stops here and a deleted branch
+	# must not leave its old names allowed.
+	rc=0; git ls-remote --exit-code origin refs/heads/data >/dev/null || rc=$$?
+	case $$rc in
+		0) git fetch -q origin +refs/heads/data:refs/remotes/origin/data || exit 1 ;;
+		2) git update-ref -d refs/remotes/origin/data ;;
+		*) echo "trends_data: refusing — cannot read the data branch"; exit 1 ;;
+	esac
 	for f in $(TRENDS_PUBLISH); do
 		old="$$(git show "origin/data:$$f" 2>/dev/null | wc -l)"
 		new="$$(test -f "$$f" && wc -l < "$$f" || echo 0)"
