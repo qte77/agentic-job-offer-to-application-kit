@@ -232,7 +232,7 @@ Released with the next version; the details are in the `changelog.d/` fragments.
 ## Next
 
 - Tailor half of the workflow-to-persist hand-off (#342) and the stale-batch guard (#344); the
-  design is agreed and shared by both.
+  earlier shared design was superseded for the relevance half (#476).
 - `refresh`: confirm at the source that an ad is closed (#562).
 
 ## Later — hardening & reach
