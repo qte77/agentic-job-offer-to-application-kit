@@ -37,6 +37,26 @@ def test_geo_field_key_format() -> None:
     assert companies_trend.geo_field_key(sdj, {}) == "Unknown, Switzerland · unscored"
 
 
+@pytest.mark.parametrize(
+    "location",
+    [
+        "Hybrid @ Zurich",
+        "https://jobs.example.com/1",
+        "www.example.com",
+        "Bern 1234567",
+        "A; " * 80,
+    ],
+)
+def test_geo_field_key_drops_text_that_is_no_place(location: str) -> None:
+    # One odd ad must not stop the nightly run: the publish guard refuses these keys.
+    assert companies_trend.geo_field_key({"location": location}, {}) == "Unknown · unscored"
+
+
+def test_geo_field_key_keeps_a_place_with_a_line_break_or_postcode() -> None:
+    key = companies_trend.geo_field_key({"location": "Berlin\n10115"}, {})
+    assert key == "Berlin 10115 · unscored"
+
+
 def test_bucket_by_day_counts_jobs_once_and_skips_undated() -> None:
     jobs = [
         {

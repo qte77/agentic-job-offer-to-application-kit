@@ -4,8 +4,7 @@
 // Renders the synthetic shortlist from public/data/demo.json, OVERRIDDEN by a real LOCAL shortlist
 // (public/data/shortlist.json, bundled same-origin by `make preview`) when present — never published
 // (PII). The keyword-trends chart shows the real aggregate series ({week,counts}, non-PII) fetched at
-// RUNTIME from the deployment's own `data` branch, falling back to synthetic on a miss. Issue #11
-// skeleton; the PUBLISHED shortlist feed (pseudonymized) stays gated on #52.
+// RUNTIME from the deployment's own `data` branch, falling back to synthetic on a miss.
 
 import {
   loadMarkdownRenderer,

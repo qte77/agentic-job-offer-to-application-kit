@@ -81,7 +81,7 @@ uv run ajoa-kit ats-check results/offers/<slug>/cv.md
 4-state dedup-merge (new / changed / unchanged / delisted) that stamps `first_seen` / `last_seen` per
 JD, so the keyword trends bucket by when a role *first appeared* rather than the run date. The
 scheduled `.github/workflows/ingest-daily.yaml` (06:00 UTC + manual `workflow_dispatch`) runs this
-daily, keeping the corpus as a private cross-run artifact (no PII on any branch) and pushing only the
+daily, keeping the corpus as a cross-run artifact (downloadable on a public repo; public job ads only) and pushing only the
 aggregate keyword trends to the `data` branch. `--merge` leaves `results/jobs-raw.json` unchanged.
 
 ## Keep a shortlist current (optional)
@@ -138,7 +138,9 @@ Workflow({ scriptPath: ".claude/workflows/cc-workflow-relevance.js",
 The tracked `config/keywords.json` (`{"interest": [...], "title_roles": [...]}`) is the canonical
 pre-filter vocabulary (#249) — edit it to change what's tracked, but **keep it non-identifying**:
 its terms become the published trend keys on the live dashboard. For a personal/private vocabulary,
-point `AJOA_CONFIG_DIR` at your own config dir instead. `trend-snapshot` then writes an aggregate, keyword-only per-ISO-week record to
+point `AJOA_CONFIG_DIR` at your own config dir instead, and don't publish the
+result: `make trends_data` refuses keywords that are neither committed there nor already published.
+`trend-snapshot` then writes an aggregate, keyword-only per-ISO-week record to
 `public-data/trends.ndjson` (no JD/PII), and pushing it to the `data` branch re-triggers the Pages deploy
 to bundle it **same-origin** into the published site (so the live charts load reliably — no
 cross-origin runtime fetch) — commands in

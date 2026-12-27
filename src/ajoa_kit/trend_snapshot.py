@@ -8,7 +8,7 @@ and always populate), else falls back to ``results/jobs-raw.json`` with the less
 ``posted_at``. So one scrape backfills a real timeline rather than stamping everything with the
 run date. ``counts`` is ``{keyword: int}`` — no JD text, company, title, URL, or per-posting row
 is ever written. That keeps the data
-publishable without tripping the ADR-0001 PII gate (`pseudonymize-text` stays belt-and-suspenders).
+publishable under the ADR-0001 PII gate; ``scripts/check_trends.py`` checks it before the push.
 
 Backfill is **survivorship-biased**: live boards only expose currently-open postings, so recent
 weeks are fuller than older ones (filled/closed roles have dropped off). Re-running accumulates
