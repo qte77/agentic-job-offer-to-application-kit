@@ -142,11 +142,8 @@ passes. Archive non-survivors to `results/offers-archive/<slug>/` — **move, ne
 **The slate is already computable, offline.** Every pack's `meta.json` carries its corpus id, so the
 liveness join needs no network — `last_seen != max(last_seen)` is the same signal `refresh.is_delisted`
 uses, and it was never the buggy branch. As of the 2026-07-28 pull: **29/29 packs join**, **6 are
-corpus-delisted** (`anthropic-applied-ai-beneficial-deployments`, `cadaico-ai-engineer-chat-to-cad`,
-`rimini-street-…-forward-deployed-engineer`, `rockstar-technical-ai-solution-architect`,
-`stellar-ai-senior-software-engineer`, `stripe-backend-engineer-ai-security`) and **23 are alive**,
-of which **12 score 5** — exactly filling the cap. Ties at 5 need a tiebreak (confidence, then
-recency).
+corpus-delisted** and **23 are alive**, of which **12 score 5** — exactly filling the cap. Ties at 5 need a
+tiebreak (confidence, then recency).
 
 </details>
 
@@ -218,8 +215,8 @@ The session handoff for this arc, merged in from the former `docs/handoffs/` fol
 
 `refresh.classify` treated any non-2xx probe as proof of death. Board URLs 301 to the canonical
 posting (`gh_jid` links on employers' own sites) and WeWorkRemotely answers an unattended probe with 403 —
-so the 2026-07-28 sweep buried **56 live offers**. Verified: `direct=301 follow=200 ->
-stripe.com/jobs/listing/staff-engineer-agentic-commerce/8047789`.
+so the 2026-07-28 sweep buried **56 live offers**. Verified: `direct=301 follow=200` on one
+of them.
 
 Fix narrows the kill rule to `GONE_STATUSES = {404, 410}`. **Any `stale` flag written before this
 fix is suspect** — the shortlists currently on disk were flagged by the old rule and must be

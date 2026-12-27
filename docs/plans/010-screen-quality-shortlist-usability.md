@@ -290,7 +290,7 @@ full role body sitting behind an unfetched link. Resolved differently per source
 
 - **Employer B ×4** (ML, Backend, Frontend, Chief of Staff) — the marketing site's "Apply" buttons
   turned out to link straight to **public, no-auth Ashby postings**
-  (`jobs.ashbyhq.com/Pear-VC/...`) — an OK-tier ATS this project already fetches, not a login wall.
+  (`jobs.ashbyhq.com`) — an OK-tier ATS this project already fetches, not a login wall.
   Fetched all 4 directly (`polyfetch fetch <url> --tier patchright --show-body`, no click-automation
   needed), confirmed each title matched before trusting the link order, and replaced the partial
   `description` in `config/manual-jds.json` with the full body. Re-ran `ingest --merge` afterward so
@@ -525,7 +525,8 @@ policy (AGENTS.md: no automated submission).
 (git-ignored, alongside the packs),
 one file per employer (A, B and C). The notes themselves stay private. Both employer C ads were
 captured on 2026-08-09 as entries 6–7 of `config/manual-jds.json`; the employer B notes went stale
-on 2026-08-25, when item 14 replaced the 4 role bodies with the full text.
+on 2026-08-25, when item 14 replaced the 4 role bodies with the full text. Those
+roles were not re-screened against it.
 
 **Pack state as of 2026-08-09** — 22 packs on disk, all 22 rendering in the dashboard:
 
