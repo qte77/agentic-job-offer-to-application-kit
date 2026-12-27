@@ -336,7 +336,12 @@ def drive_responsive(context, url: str, tag: str, fails: list[str]) -> None:
     for name, w, h in VIEWPORTS:
         page.set_viewport_size({"width": w, "height": h})
         page.wait_for_timeout(300)
-        if _overflows(page):
+        # Chart.js redraws a moment after the resize; only a page that stays too wide is a failure.
+        for _ in range(30):
+            if not _overflows(page):
+                break
+            page.wait_for_timeout(100)
+        else:
             fails.append(f"[{tag}] horizontal overflow at {name} {w}x{h}")
         if not page.query_selector("header .brand"):
             fails.append(f"[{tag}] header missing at {name}")
