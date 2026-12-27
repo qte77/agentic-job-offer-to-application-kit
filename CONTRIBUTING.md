@@ -118,6 +118,7 @@ Per-adapter endpoint URLs live in `src/ajoa_kit/sources.py`; sources are ToS-tie
 | `POLYFETCH_DIR` | `../polyfetch-scrape` | the [polyfetch-scrape](https://github.com/qte77/polyfetch-scrape) checkout the network-touching subcommands borrow (see [§Polyfetch venv-borrow](#polyfetch-venv-borrow)) |
 | `PORT` | `8000` | port for `make preview` |
 | `TRENDS_FORCE` | *(unset)* | `1` skips `make trends_data`'s shrink guard (which refuses a push that would drop bucket counts) for an intentional prune |
+| `TRENDS_LOCAL` | *(unset)* | `1` lets `make trends_data` publish from your machine; without it only the nightly run can |
 | `TYPESAFE_API_KEY` | *(unset)* | key for the TypeSafe Jev decision model used by `chunk --decision-gate` and `decision-prefilter --backend jev`; keep it in `.env` |
 | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | *(unset)* | token (Workers AI scope) and account id for `decision-prefilter --backend clef` (Cloudflare Clef-flash); keep them in `.env` |
 | `.env` file | *(none)* | optional dotenv (`AppSettings.env_file`, `src/ajoa_kit/settings.py`) that sets any `AJOA_*` override above; git-ignored — keep private paths out of the repo |
@@ -183,20 +184,21 @@ redeploys (trigger details below). Local dev and forks fall back to fetching it 
 origin, so a fork self-hosts its own). The geo-by-field **company-hiring** series
 (`hiring-{weekly,daily,monthly}.ndjson`) rides the same branch and same-origin bundling — aggregate,
 **no company names** (same category as the keyword counts); the per-company breakdown stays **local**
-in git-ignored `results/hiring-companies.ndjson`, never published. To refresh them:
+in git-ignored `results/hiring-companies.ndjson`, never published. The nightly
+`ingest-daily.yaml` refreshes and publishes them. By hand, only if that run cannot:
 
 ```bash
-uv run ajoa-kit trend-snapshot      # -> public-data/trends{,-daily,-monthly}.ndjson (needs the polyfetch venv; not run in CI)
+uv run ajoa-kit trend-snapshot      # -> public-data/trends{,-daily,-monthly}.ndjson (needs the polyfetch venv)
 uv run ajoa-kit companies-snapshot  # -> public-data/hiring-{weekly,daily,monthly}.ndjson (geo-by-field) + local results/hiring-companies.ndjson
-make trends_data                    # force-push the $(TRENDS_PUBLISH) files -> the `data` branch
+TRENDS_LOCAL=1 make trends_data     # force-push the $(TRENDS_PUBLISH) files -> the `data` branch
 ```
 
-A **local** `make trends_data` push re-triggers the Pages deploy directly, which re-bundles the fresh
+`make trends_data` refuses a push from your machine without `TRENDS_LOCAL=1`, and refuses keywords that
+are neither in the tracked `config/keywords.json` nor already published. A **local** push re-triggers the Pages deploy directly, which re-bundles the fresh
 same-origin trends (Pages may serve the prior copy for up to ~10 min while its cache expires). The
 nightly `ingest-daily.yaml` cron pushes with `GITHUB_TOKEN`, and a `GITHUB_TOKEN` push can't
 self-trigger a workflow (GitHub loop prevention), so the cron **dispatches** `gh-pages.yaml`
-explicitly after its push. CI can't generate this data itself: `trend-snapshot` needs the
-`polyfetch-scrape` stack, which isn't available in Actions.
+explicitly after its push.
 
 The dashboard auto-derives this URL from its own Pages origin (so a fork self-hosts); append
 `?base=<raw-githubusercontent-prefix>` to override it for local dev, a fork, or a custom domain.

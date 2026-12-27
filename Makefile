@@ -140,7 +140,7 @@ preview: ## Serve the dashboard locally with real trends in a throwaway copy (ui
 		echo "preview: no $(RESULTS)/hiring-companies.ndjson (run: uv run ajoa-kit companies-snapshot)"
 	fi
 	echo "serving $$site -> http://localhost:$${PORT:-8000}/"
-	uv run python -m http.server "$${PORT:-8000}" --directory "$$site"
+	uv run python -m http.server "$${PORT:-8000}" --bind 127.0.0.1 --directory "$$site"
 
 ui_check: ## Headless-browser smoke for the dashboard (CSP/render/console); borrows POLYFETCH_DIR's patchright
 	uv run --directory "$${POLYFETCH_DIR:-../polyfetch-scrape}" python "$(CURDIR)/scripts/ui_check.py"
@@ -161,6 +161,12 @@ TRENDS_PUBLISH := public-data/trends.ndjson public-data/trends-daily.ndjson publ
 
 trends_data: ## Push $(TRENDS_PUBLISH) to the `data` branch (real trends for the live dashboard)
 	test -f public-data/trends.ndjson || { echo "no public-data/trends.ndjson yet — run: uv run ajoa-kit trend-snapshot"; exit 2; }
+	# The nightly run publishes. A local push could carry a private vocabulary (AJOA_CONFIG_DIR), so it
+	# needs an explicit TRENDS_LOCAL=1.
+	if [ -z "$${GITHUB_ACTIONS:-}" ] && [ -z "$${TRENDS_LOCAL:-}" ]; then
+		echo "trends_data: refusing a local push — the nightly run publishes these files (TRENDS_LOCAL=1 to override)"
+		exit 1
+	fi
 	# Shrink guard (#249 slice D): refuse to overwrite the data branch with a SMALLER (or locally
 	# absent) series — a silently-failed restore would otherwise wipe accumulated history on the
 	# force-push (how the pre-#210 weekly history was lost). One NDJSON line == one bucket.
@@ -174,6 +180,9 @@ trends_data: ## Push $(TRENDS_PUBLISH) to the `data` branch (real trends for the
 			exit 1
 		fi
 	done
+	# Content guard: only known keyword or place-and-field counts. Runs after the fetch above, because
+	# names that are already public on the data branch stay allowed.
+	python3 scripts/check_trends.py $(TRENDS_PUBLISH)
 	# Aggregate trend files committed in a throwaway index (never touches the working tree), force-pushed
 	# to the data branch; the dashboard fetches them at runtime via raw.githubusercontent.com. Only the
 	# keyword-only {week,counts}/{date,counts}/{month,counts} files are added — no JD content can ride along.

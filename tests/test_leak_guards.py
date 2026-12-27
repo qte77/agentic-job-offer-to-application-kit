@@ -1,0 +1,222 @@
+"""Guards that keep private data out of the public repo and off the `data` branch."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import check_contact_data as contact  # noqa: E402
+import check_trends as trends  # noqa: E402
+
+VOCAB = {"python", "ai"}
+FIELDS = {"ml", "unscored"}
+
+# Built at run time, so this file passes the scan it tests.
+AT = "@"
+REAL_MAIL = f"jane.doe{AT}somemail.net"
+
+
+def _git(cwd: Path, *args: str) -> str:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    cmd = ["git", "-c", "commit.gpgsign=false", *args]
+    return subprocess.run(cmd, cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout  # noqa: S603 - fixed command, no shell
+
+
+# --- content of the published trend files -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"week": "2026-W30", "counts": {"python": 3}},
+        {"date": "2026-07-20", "counts": {"ai": 0}},
+        {"month": "2026-07", "counts": {}},
+    ],
+)
+def test_keyword_records_pass(record: dict) -> None:
+    assert trends.problems("trends.ndjson", json.dumps(record), VOCAB, FIELDS) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "not json",
+        '["week"]',
+        '{"week": "2026-W30", "counts": {"python": 1}, "company": "X"}',
+        '{"week": "last week", "counts": {"python": 1}}',
+        '{"week": "2026-W30", "counts": {"python": "many"}}',
+        '{"week": "2026-W30", "counts": {"python": true}}',
+        '{"week": "2026-W30", "counts": {"private word": 1}}',
+    ],
+)
+def test_anything_but_known_keyword_counts_is_refused(line: str) -> None:
+    assert trends.problems("trends.ndjson", line, VOCAB, FIELDS)
+
+
+def test_hiring_keys_need_a_place_and_a_known_field() -> None:
+    def check(key: str) -> list[str]:
+        line = json.dumps({"week": "2026-W30", "counts": {key: 1}})
+        return trends.problems("hiring-weekly.ndjson", line, VOCAB, FIELDS)
+
+    assert check("Zürich, ZH · ml") == []
+    assert check("Unknown · unscored") == []
+    assert check("Some Company GmbH")
+    assert check("Berlin · Head of Sales at X")
+    assert check(f"{REAL_MAIL} · ml")
+    assert check("https://jobs.example.com/1 · ml")
+
+
+def test_a_refusal_does_not_repeat_the_refused_text() -> None:
+    line = json.dumps({"week": "2026-W30", "counts": {"private word": 1}})
+    assert "private word" not in " ".join(trends.problems("trends.ndjson", line, VOCAB, FIELDS))
+
+
+# --- `make trends_data`, against a throwaway clone ----------------------------------------------
+
+
+@pytest.fixture
+def clone(tmp_path: Path) -> Path:
+    _git(tmp_path, "init", "-q", "--bare", "origin.git")
+    work = tmp_path / "work"
+    (work / "config").mkdir(parents=True)
+    (work / "scripts").mkdir()
+    (work / "public-data").mkdir()
+    shutil.copy(ROOT / "Makefile", work)
+    shutil.copy(ROOT / "scripts/check_trends.py", work / "scripts")
+    for name in ("keywords.json", "lanes.json"):
+        shutil.copy(ROOT / "config" / name, work / "config")
+    _git(work, "init", "-q")
+    _git(work, "config", "user.name", "t")
+    _git(work, "config", "user.email", "t@example.org")
+    _git(work, "remote", "add", "origin", str(tmp_path / "origin.git"))
+    _write_week(work, {"python": 1})
+    return work
+
+
+def _write_week(work: Path, counts: dict[str, int]) -> None:
+    record = {"week": "2026-W30", "counts": counts}
+    (work / "public-data/trends.ndjson").write_text(json.dumps(record) + "\n")
+
+
+def _publish(work: Path, **env: str) -> subprocess.CompletedProcess[str]:
+    drop = ("GIT_", "GITHUB_", "TRENDS_", "MAKE", "MFLAGS")
+    base = {k: v for k, v in os.environ.items() if not k.startswith(drop)}
+    cmd = ["make", "trends_data"]
+    return subprocess.run(cmd, cwd=work, env=base | env, capture_output=True, text=True)  # noqa: S603 - fixed command, no shell
+
+
+def _published(work: Path) -> str:
+    return _git(work, "ls-remote", "origin", "refs/heads/data").strip()
+
+
+def test_publishing_from_a_local_machine_needs_an_explicit_override(clone: Path) -> None:
+    refused = _publish(clone)
+    assert refused.returncode != 0
+    assert "TRENDS_LOCAL=1" in refused.stdout
+    assert not _published(clone)
+
+    assert _publish(clone, TRENDS_LOCAL="1").returncode == 0
+    assert _published(clone)
+
+
+def test_the_nightly_run_publishes_without_an_override(clone: Path) -> None:
+    assert _publish(clone, GITHUB_ACTIONS="true").returncode == 0
+    assert _published(clone)
+
+
+def test_unknown_keywords_are_not_published(clone: Path) -> None:
+    _write_week(clone, {"private word": 1})
+    assert _publish(clone, GITHUB_ACTIONS="true").returncode != 0
+    assert not _published(clone)
+
+
+def test_a_keyword_dropped_from_the_config_does_not_block_its_published_history(
+    clone: Path,
+) -> None:
+    assert _publish(clone, GITHUB_ACTIONS="true").returncode == 0
+    (clone / "config/keywords.json").write_text('{"interest": ["ai"], "title_roles": []}')
+    assert _publish(clone, GITHUB_ACTIONS="true").returncode == 0
+
+
+# --- contact data in committed text --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        REAL_MAIL,
+        f"mail me: <{REAL_MAIL}>",
+        "+49 " + "170 1234567",
+        "+1 (415) " + "555-0134",
+        "0170/" + "1234567",
+        "(415) " + "555-0134",
+    ],
+)
+def test_contact_data_is_found(text: str) -> None:
+    assert contact.findings(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[email] [phone]",
+        "jobs@example.org",
+        "Co-Authored-By: Claude <noreply@anthropic.com>",
+        "1+dependabot[bot]@users.noreply.github.com",
+        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "2026-12-27 06:00, 1,234,567 ads, W27 to 2026-W52",
+        "https://stripe.com/jobs/8047789?gh_jid=8047789",
+    ],
+)
+def test_placeholders_and_plain_numbers_pass(text: str) -> None:
+    assert contact.findings(text) == []
+
+
+def test_commit_authors_and_messages_are_checked(tmp_path: Path) -> None:
+    def commit(mail: str, message: str) -> None:
+        ident = ("-c", "user.name=t", "-c", f"user.email={mail}")
+        _git(tmp_path, *ident, "commit", "-q", "--allow-empty", "-m", message)
+
+    _git(tmp_path, "init", "-q")
+    commit("t@example.org", "start")
+    base = _git(tmp_path, "rev-parse", "HEAD").strip()
+    commit("t@example.org", "clean")
+    assert contact.scan_commits(f"{base}..HEAD", tmp_path) == []
+
+    commit("t@example.org", f"squash\n\nCo-authored-by: Jane <{REAL_MAIL}>")
+    commit(REAL_MAIL, "clean message")
+    found = contact.scan_commits(f"{base}..HEAD", tmp_path)
+    assert len(found) == 2
+    assert REAL_MAIL not in " ".join(found)
+
+
+def test_no_contact_data_in_tracked_files() -> None:
+    assert contact.scan_files(ROOT) == []
+
+
+# --- which data files may be tracked -------------------------------------------------------------
+
+
+def test_only_approved_data_files_are_tracked() -> None:
+    private = ("config", "results", "public-data", "library", "input", "ui/public/data")
+    approved = {
+        "config/.gitkeep",
+        "config/default-seed.json",
+        "config/keywords.json",
+        "config/lanes.json",
+        "results/.gitkeep",
+        "ui/public/data/demo.json",
+    }
+    assert set(_git(ROOT, "ls-files", *private).split()) <= approved
+
+
+def test_real_dashboard_data_is_ignored() -> None:
+    path = "ui/public/data/shortlist.json"
+    assert _git(ROOT, "check-ignore", "--no-index", path).strip() == path

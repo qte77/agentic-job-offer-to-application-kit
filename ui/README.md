@@ -16,8 +16,7 @@ deployed demo stays synthetic. The **market-trends** chart shows the *real* aggr
 (**never committed into the source `ui/`**). It falls back to fetching this deployment's own `data`
 branch at runtime (`raw.githubusercontent.com/<owner>/<repo>/data/public-data/trends.ndjson`,
 auto-derived from the Pages origin so every fork self-hosts; `?base=` overrides), then to the
-synthetic trends on any miss. The *published* shortlist feed (pseudonymized) stays gated on the PII
-helper ([issue #52][i52], [issue #11][i11]) per
+synthetic trends on any miss. A real shortlist is not published, per
 [ADR-0001](../docs/decisions/0001-backend-cli-ui-separation.md).
 
 ## Layout
@@ -40,12 +39,8 @@ uv run python -m http.server 8000 --directory ui   # or: make preview
 
 **Real trends** live on the repo's `data` branch (never in `ui/`). `gh-pages.yaml` bundles them into
 the published site at deploy time so the live charts load them **same-origin** (no fragile
-cross-origin runtime fetch). Refresh them by generating locally and pushing to that branch:
-
-```bash
-uv run ajoa-kit trend-snapshot   # results/jobs-raw.json -> public-data/trends.ndjson (by posted week)
-make trends_data                 # push public-data/trends.ndjson -> the `data` branch
-```
+cross-origin runtime fetch). The nightly run refreshes them; see
+[CONTRIBUTING.md §Trends data branch](../CONTRIBUTING.md#trends-data-branch).
 
 `make preview` serves a **throwaway copy** of `ui/` with the real trends injected into it (mirroring
 the deploy) — so the **local** dashboard shows real data same-origin while the source `ui/` stays
@@ -80,10 +75,7 @@ set the branch segment in that URL (there is no separate `?branch=` switch — t
 | `src/trends.js` | Chart.js line + stacked bars with the time-frame window, same-origin→data-branch trends loading, theme-flip invalidation (owns the chart instances) |
 | `src/theme.js` | `auto`/`light`/`dark` cycle toggle → `data-theme` on `<html>` (+ anti-flash) |
 | `public/data/demo.json` | Synthetic demo data — shortlist (Tab A, 8 rows with a tailor pack + 4 deliberately without, so the `pack` badge and the "Tailored only" filter are demonstrable) + fallback trends as `{week,counts}[]` records (Tab B) |
-| *(real trends)* | Not in `ui/` — fetched at runtime from the repo's `data` branch (`public-data/trends.ndjson`); refresh via `make trends_data` |
+| *(real trends)* | Not in `ui/` — fetched at runtime from the repo's `data` branch (`public-data/trends.ndjson`); refreshed by the nightly run |
 | `public/favicon.svg` | qte77 brand mark (adaptive light/dark) — same as `paperverse` |
 | `public/vendor/` | Vendored Chart.js + Inter font TTFs (see [public/vendor/README.md](public/vendor/README.md)) |
 | `tests/` | Folder-parity placeholder (`.gitkeep`); no JS test runner — Python modules are the tested surface |
-
-[i11]: https://github.com/qte77/agentic-job-offer-to-application-kit/issues/11
-[i52]: https://github.com/qte77/agentic-job-offer-to-application-kit/issues/52

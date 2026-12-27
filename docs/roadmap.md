@@ -79,7 +79,7 @@
   `workflow_dispatch`) that dedup-merges each pull into a running `results/corpus.json` via the
   4-state `merge_corpus()` (new/changed/unchanged/delisted; first_seen/last_seen/content_hash; CLI
   `ajoa-kit ingest --merge`), buckets trends by `first_seen`, and pushes the aggregate keyword-only
-  trends to the `data` branch — corpus kept as a private cross-run artifact (no PII on any branch),
+  trends to the `data` branch — corpus kept as a cross-run artifact (public job ads, downloadable),
   polyfetch borrowed via a public-repo checkout. Dispatch-verified end-to-end (4248 JDs; trends
   preserved).
 - Daily offer digest (#175): a local-only "what changed today" report over the corpus
