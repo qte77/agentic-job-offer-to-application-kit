@@ -117,11 +117,18 @@ AJOA_CONFIG_DIR="$PWD/config" AJOA_RESULTS_DIR="$PWD/results" PYTHONPATH="$PWD/s
 # `refresh --delete` removes them from every lane instead
 ```
 
-Each `results/<lane>/shortlist.json` entry is re-checked against the corpus `delisted` state **and** a
-read-only URL re-probe (so an offer whose source you stopped tracking is still caught). Dead entries
+Each `results/<lane>/shortlist.json` entry is re-checked against the corpus `delisted` state **and**
+the ad's own source: the public board list for Greenhouse and Ashby, otherwise a read-only probe of
+the ad's URL (so an offer whose source you stopped tracking is still caught). Dead entries
 are flagged `stale` (kept as an audit trail; `make preview` hides them) or removed with `--delete`; an
 inconclusive probe (network error / timeout) never flags a live entry. Omit `--lane` to sweep every
 bucket.
+
+`stale` alone doesn't prove that an ad is closed, because a delisted ad only missed the latest pull.
+Before you retire an application pack, look at `closed_at_source` (#562): `true` means the source
+confirms it is closed, `false` means the source still lists it, `null` means there is no proof either
+way. The report counts all three and names the stale ads that are still open. `--delete` removes
+every stale row, including those.
 
 ## Try the example (no fetch)
 

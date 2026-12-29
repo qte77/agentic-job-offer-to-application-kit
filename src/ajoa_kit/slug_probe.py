@@ -12,7 +12,7 @@ Candidates are read from ``config/seed-candidates.json``. Run via polyfetch's en
 from __future__ import annotations
 
 import json
-from urllib.parse import parse_qs, urljoin, urlsplit
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 
 from ajoa_kit.polite import polite_fetch
 from ajoa_kit.settings import AppSettings
@@ -38,7 +38,20 @@ def _bounces_to_listing(url: str, location: str) -> bool:
     return dst_path != src_path and src_path.startswith(dst_path + "/")
 
 
-def fetch_status(url: str) -> int | None:
+def _leaves_ad(url: str, location: str) -> bool:
+    """True if a feed ad's redirect leads away from the ad, e.g. to ``/jobs/<Category>/all`` (#562).
+
+    The ad's last path segment names it, so a target that still holds that segment (language
+    prefix, canonical slug, ``?next=`` of a login page) is the same ad. Same host only (#499).
+    """
+    source, target = urlsplit(url), urlsplit(urljoin(url, location))
+    if target.scheme not in ("http", "https") or target.hostname != source.hostname:
+        return False
+    own = unquote(source.path).rstrip("/").rsplit("/", 1)[-1].lower()
+    return bool(own) and own not in unquote(f"{target.path}?{target.query}").lower()
+
+
+def fetch_status(url: str, *, feed_ad: bool = False) -> int | None:
     """GET ``url`` and return its HTTP status, or ``None`` when it can't be determined.
 
     A read-only liveness probe (no auth, no body) shared by the shortlist refresh (#214) and the
@@ -46,17 +59,22 @@ def fetch_status(url: str) -> int | None:
     5xx or timeout) — treated as *not dead*, so a flaky network never expires a live entry.
     polyfetch raises some terminal 4xx (404/410 ``GoneError``, 401/403 ``AuthRequired``) as typed
     errors carrying ``.status``; that status is the answer, so it is returned, not swallowed.
+    A redirect to the board listing counts as 404; with ``feed_ad`` (``url`` is one ad from an RSS
+    feed) so does any redirect away from the ad.
     """
     if not url.lower().startswith(("http://", "https://")):  # sec: no file:/javascript:/… schemes
         return None
     try:
-        resp = polite_fetch(url, timeout=PROBE_TIMEOUT)
+        # polyfetch follows redirects by default; the rules below need the 3xx and its Location.
+        resp = polite_fetch(url, timeout=PROBE_TIMEOUT, follow_redirects=False)
     except Exception as exc:  # unreachable, blocked or robots-disallowed is inconclusive
         status = getattr(exc, "status", None)
         return status if isinstance(status, int) and 400 <= status < 500 else None
-    # The default httpx tier does not follow redirects; it returns the 3xx with its Location.
-    if resp.redirect_to and _bounces_to_listing(url, resp.redirect_to):
-        return 404  # a closed posting that redirects to the board listing is gone (#488)
+    if resp.redirect_to and (
+        _bounces_to_listing(url, resp.redirect_to)
+        or (feed_ad and _leaves_ad(url, resp.redirect_to))
+    ):
+        return 404  # a closed posting that redirects to a listing is gone (#488, #562)
     return resp.status
 
 

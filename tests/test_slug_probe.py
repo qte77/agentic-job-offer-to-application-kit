@@ -133,3 +133,46 @@ def test_a_feed_moved_to_another_host_is_not_reported_gone(
         slug_probe, "polite_fetch", lambda *_a, **_k: _Redirect(301, "https://cdn.example.net/")
     )
     assert slug_probe.fetch_status("https://blog.example.org/news/feed.xml") == 301
+
+
+def test_the_probe_does_not_follow_redirects(monkeypatch: pytest.MonkeyPatch) -> None:
+    # polyfetch follows redirects by default since 2026-12-15; a followed bounce to the listing
+    # answers 200, so every rule above would silently stop firing (#562).
+    seen: dict[str, object] = {}
+
+    def fetch(_url: str, **kw: object) -> _Redirect:
+        seen.update(kw)
+        return _Redirect(200, None)
+
+    monkeypatch.setattr(slug_probe, "polite_fetch", fetch)
+    slug_probe.fetch_status(POSTING)
+    assert seen["follow_redirects"] is False
+
+
+FEED_AD = "https://jobs.example/jobs/Acme-AI-Engineer"
+
+
+@pytest.mark.parametrize(
+    ("target", "status"),
+    [
+        ("/jobs/Python/all", 404),  # category listing: not a parent path of the ad
+        ("https://jobs.example/", 404),
+        ("https://jobs.example/de/jobs/Acme-AI-Engineer", 301),  # same ad, language prefix
+        ("https://jobs.example/jobs/acme-ai-engineer-2", 301),  # same ad, canonical slug
+        ("/login?next=/jobs/Acme-AI-Engineer", 301),  # a login wall proves nothing
+        ("https://other.example/jobs/Python/all", 301),  # another host proves nothing (#499)
+    ],
+)
+def test_a_feed_ad_that_redirects_away_from_itself_is_gone(
+    monkeypatch: pytest.MonkeyPatch, target: str, status: int
+) -> None:
+    monkeypatch.setattr(slug_probe, "polite_fetch", lambda *_a, **_k: _Redirect(301, target))
+    assert slug_probe.fetch_status(FEED_AD, feed_ad=True) == status
+
+
+def test_the_feed_ad_rule_is_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    # verify_sources probes the feeds themselves; a moved feed must not count as gone.
+    monkeypatch.setattr(
+        slug_probe, "polite_fetch", lambda *_a, **_k: _Redirect(301, "/jobs/Python/all")
+    )
+    assert slug_probe.fetch_status(FEED_AD) == 301

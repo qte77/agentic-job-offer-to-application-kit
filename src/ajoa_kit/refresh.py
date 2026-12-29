@@ -5,8 +5,12 @@ go stale. ``refresh`` re-checks every entry two ways and marks the dead ones:
 
   - **corpus-delisted** — the #164 ``results/corpus.json`` no longer saw it in the latest pull
     (``last_seen`` frozen below the newest pull date), and
-  - **URL re-probe** — a direct read-only GET returns a definitively-gone status (404/410; catches
-    offers whose source we stopped tracking, which the corpus can't mark).
+  - **the ad's own source** (#562) — a Greenhouse or Ashby board no longer lists it
+    (:mod:`ajoa_kit.board_lists`); without such a list, a direct read-only GET of the ad returns a
+    definitively-gone status (404/410) or redirects to a listing.
+
+``closed_at_source`` records the second answer on every entry, because a delisted entry only missed
+the latest pull: ``true`` = closed, ``false`` = still listed there, ``null`` = no proof.
 
 Dead entries are flagged ``stale`` by default (kept as an audit trail; the dashboard hides them) or
 dropped with ``--delete``. An inconclusive probe (network error / timeout) never flags an entry,
@@ -14,7 +18,7 @@ so a flaky network can't expire a live shortlist. Run::
 
     ajoa-kit refresh [--lane <name>] [--delete] [--dry-run]
 
-The decision core (:func:`is_delisted`, :func:`classify`, :func:`mark`) takes the probe and
+The decision core (:func:`is_delisted`, :func:`classify`, :func:`mark`) takes both checks and
 ``today`` as arguments, so it is deterministic and importable without the network — polyfetch is
 reached lazily via :func:`ajoa_kit.slug_probe.fetch_status` only when :func:`main` runs.
 """
@@ -25,6 +29,7 @@ import json
 from datetime import date
 from typing import TYPE_CHECKING
 
+from ajoa_kit.board_lists import closed_on_board
 from ajoa_kit.ingest import load_lanes
 from ajoa_kit.persist_scored import load_shortlist, write_lane
 from ajoa_kit.settings import AppSettings
@@ -65,19 +70,22 @@ def mark(
     items: list[ScoredItem],
     corpus_by_id: dict[str, dict],
     latest_pull: str,
-    probe: Callable[[str], int | None],
+    probe: Callable[[ScoredItem], int | None],
+    on_board: Callable[[str], bool | None],
     today: str,
 ) -> tuple[list[ScoredItem], int]:
-    """Annotate each shortlist entry with ``stale`` + ``last_checked``; return (items, stale count).
+    """Annotate each entry with ``stale``, ``last_checked`` and ``closed_at_source``.
 
-    Skips the URL re-probe for entries the corpus already marks delisted (they're stale regardless),
-    so live entries and untracked-source entries are the only ones that hit the network.
+    Returns (items, stale count). ``on_board`` answers from the board's list; the ad page is only
+    probed when it can't. A delisted entry stays stale even if its source still lists it.
     """
     n_stale = 0
     for it in items:
         delisted = is_delisted(corpus_by_id.get(it.id), latest_pull)
-        status = None if delisted else probe(it.url)
-        stale = classify(delisted, status)
+        closed = on_board(it.id)
+        status = probe(it) if closed is None else None
+        stale = classify(delisted, status) or closed is True
+        it.closed_at_source = True if status in GONE_STATUSES else closed
         it.stale = stale
         it.last_checked = today
         if stale:
@@ -90,7 +98,8 @@ def refresh_lane(
     results_dir: Path,
     corpus_by_id: dict[str, dict],
     latest_pull: str,
-    probe: Callable[[str], int | None],
+    probe: Callable[[ScoredItem], int | None],
+    on_board: Callable[[str], bool | None],
     today: str,
     *,
     delete: bool,
@@ -99,13 +108,25 @@ def refresh_lane(
     """Mark (or, with ``delete``, drop) one lane's stale shortlist entries; return a report."""
     path = results_dir / lane / "shortlist.json"
     if not path.is_file():
-        return {"lane": lane, "live": 0, "stale": 0, "missing": True}
+        return {"lane": lane, "live": 0, "stale": 0, "closed": 0, "still_open": [], "missing": True}
     items = load_shortlist(path)
-    items, n_stale = mark(items, corpus_by_id, latest_pull, probe, today)
+    items, n_stale = mark(items, corpus_by_id, latest_pull, probe, on_board, today)
     out = [it for it in items if not it.stale] if delete else items
     if not dry_run:
         write_lane(lane, out, results_dir)
-    return {"lane": lane, "live": len(items) - n_stale, "stale": n_stale, "missing": False}
+    return {
+        "lane": lane,
+        "live": len(items) - n_stale,
+        "stale": n_stale,
+        "closed": sum(it.closed_at_source is True for it in items),
+        "still_open": [it.id for it in items if it.stale and it.closed_at_source is False],
+        "missing": False,
+    }
+
+
+def _probe(ad: ScoredItem) -> int | None:
+    """Probe the ad's own page; an RSS row's id is ``<source>:<ad URL>`` (``from_rss``)."""
+    return fetch_status(ad.url, feed_ad=ad.id.partition(":")[2].startswith("http"))
 
 
 def _lane_dirs(results_dir: Path) -> Iterable[str]:
@@ -133,7 +154,14 @@ def _report_line(ln: str, rep: dict, verb: str) -> str:
     """Render one lane's refresh report line."""
     if rep["missing"]:
         return f"{ln}: no shortlist.json"
-    return f"{ln}: {rep['live']} live, {verb} {rep['stale']} stale"
+    still_open = rep["still_open"]
+    unknown = rep["stale"] - rep["closed"] - len(still_open)
+    head = (
+        f"{ln}: {rep['live']} live, {verb} {rep['stale']} stale "
+        f"({rep['closed']} closed at source, {len(still_open)} still open there, "
+        f"{unknown} not confirmed)"
+    )
+    return "\n".join([head, *(f"  still open at source: {ad_id}" for ad_id in still_open)])
 
 
 def main(
@@ -143,7 +171,7 @@ def main(
     dry_run: bool = False,
     today: str | None = None,
 ) -> None:
-    """Refresh per-lane shortlists against the corpus + a live URL re-probe (CLI entry, #214)."""
+    """Refresh per-lane shortlists against the corpus + each ad's own source (CLI entry, #214)."""
     settings = AppSettings()
     results = settings.results_dir
     today = today or date.today().isoformat()
@@ -158,7 +186,8 @@ def main(
             results,
             corpus_by_id,
             latest_pull,
-            fetch_status,
+            _probe,
+            closed_on_board,
             today,
             delete=delete,
             dry_run=dry_run,

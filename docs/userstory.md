@@ -95,7 +95,8 @@ As a candidate revisiting my search over time, I want offers that have been fill
 (or removed) from my shortlist, so it reflects what is still open instead of going stale.
 
 Accept: `ajoa-kit refresh [--lane <name>]` re-checks each `results/<lane>/shortlist.json` entry against
-the corpus `delisted` state and a read-only URL re-probe; dead offers are flagged `stale` by default
+the corpus `delisted` state and the ad's own source (its board list or a read-only URL re-probe), and
+records whether the source confirms the closing (#562); dead offers are flagged `stale` by default
 (kept as an audit trail, hidden from the dashboard) or removed with `--delete`; an inconclusive probe
 (network error / timeout) never flags a live entry; `--dry-run` previews. See #214.
 
