@@ -24,7 +24,7 @@ delisted.
 
 Beyond the seeded ATS/feeds, two read-only **discovery** adapters widen reach without a login:
 `ajoa-kit discover-yc` follows the yc-oss hiring feed to public YC company job pages
-(`results/yc-jobs.json`), and `ajoa-kit discover-slugs` mines a filtered startups.gallery page for new
+(`results/yc-jobs.json`), and `ajoa-kit discover-slugs` mines a filtered startups.gallery page for
 first-party ATS slugs to add to the seed (`results/emerging-slugs.json`) — both CAUTION-tier,
 public-GET-only, local-only (ADR-0004 Phase 2).
 
@@ -37,7 +37,7 @@ the job corpus and never published (ADR-0002 exception).
 As a candidate, I want my evidence, inputs, and results kept out of git, so no personally identifiable
 information (PII) is ever published.
 
-Accept: `results/` (now **exclusively PII**), `library/`, `input/`, and real `config/` files are
+Accept: `results/` (**private only**), `library/`, `input/`, and real `config/` files are
 git-ignored and **never published**; the only data that crosses to the public `data` branch is the
 PII-free keyword aggregates in `public-data/` (#210). Only the synthetic `examples/alexis-doe/`
 workspace is committed.

@@ -123,7 +123,7 @@ once installed — both run the LLM phases via the **Claude Code** Workflow tool
   `persist-offer` over that list, then re-run `pack-plan` until it reports `missing: []`.
   Optionally, `ajoa-kit discover-yc` follows the yc-oss hiring feed into public YC company JDs
   (`results/yc-jobs.json`), and `ajoa-kit discover-slugs --location/--job-title/--company-name` mines
-  startups.gallery for new first-party ATS slugs (`results/emerging-slugs.json`) to review before adding
+  startups.gallery for first-party ATS slugs (`results/emerging-slugs.json`) to review before adding
   to your seed — both read-only public GET, CAUTION-tier ([ADR-0004](docs/decisions/0004-discovery-source-tiers.md)), local-only.
   For freelance projects, `ajoa-kit freelance` reads your own freelancermap searches into
   `results/freelance/`: off by default and never published
