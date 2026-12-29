@@ -14,7 +14,8 @@ so nothing is lost by reading batches instead. The journal format is not in the 
 (observed with Claude Code 2.1.316); entries are parsed into models so a format change fails loud.
 
 A finished run also leaves ``<session>/workflows/<runId>.json``, a record with the script's
-arguments and full return value. ``persist-offer --offer <id>`` finds a tailor run there.
+arguments and full return value. ``persist-offer --offer <id>`` finds a tailor run there, and
+``persist --from-runs`` the relevance runs of the current batch set.
 
 Run::
 
@@ -25,13 +26,17 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
-from ajoa_kit.models import ScoredItem  # noqa: TC001 -- pydantic resolves field types at runtime
-from ajoa_kit.persist_scored import load_manifest, parse_relevant
+from ajoa_kit.models import (  # noqa: TC001 -- pydantic resolves field types at runtime
+    BatchManifest,
+    ScoredItem,
+)
+from ajoa_kit.persist_scored import load_manifest, parse_relevant, persist_result
 from ajoa_kit.settings import AppSettings
 
 BATCH_LABEL = re.compile(r"batch-(\d+)$")
@@ -92,6 +97,25 @@ def default_projects_dir(cwd: Path | None = None) -> Path:
     return Path.home() / ".claude" / "projects" / cwd_slug((cwd or Path.cwd()).resolve())
 
 
+def _read_runs(projects: Path, workflow: str, arg: str, value: str) -> list[tuple[Path, RunRecord]]:
+    """The recorded runs of ``workflow`` whose argument ``arg`` is ``value``, oldest first.
+
+    An unreadable record (half-written, or another Claude Code version's) is skipped so that it
+    does not block every other run, and named on stderr because it could be the wanted one.
+    """
+    runs: list[tuple[Path, RunRecord]] = []
+    for path in sorted(projects.glob("*/workflows/*.json")):
+        try:
+            run = RunRecord.model_validate_json(path.read_bytes())
+        except ValidationError:
+            print(f"skipped an unreadable run record: {path}", file=sys.stderr)
+            continue
+        args = run.args if isinstance(run.args, dict) else {}
+        if run.workflowName == workflow and args.get(arg) == value:
+            runs.append((path, run))
+    return sorted(runs, key=lambda r: r[1].startTime)
+
+
 def find_offer_run(offer_id: str, projects: Path | None = None) -> tuple[Path, RunRecord]:
     """Return the newest recorded tailor run for ``offer_id`` and its file.
 
@@ -99,17 +123,11 @@ def find_offer_run(offer_id: str, projects: Path | None = None) -> tuple[Path, R
     may have no record yet, so the caller shows when the run it got was started.
     """
     projects = projects or default_projects_dir()
-    runs = [
-        (run.startTime, path, run)
-        for path in projects.glob("*/workflows/*.json")
-        if (run := RunRecord.model_validate_json(path.read_text())).workflowName == "tailor-offer"
-        and isinstance(run.args, dict)
-        and run.args.get("offerId") == offer_id
-    ]
+    runs = _read_runs(projects, "tailor-offer", "offerId", offer_id)
     if not runs:
         msg = f"no tailor run for {offer_id} under {projects}; pass the saved result as FILE"
         raise FileNotFoundError(msg)
-    _, path, run = max(runs, key=lambda r: r[0])
+    path, run = runs[-1]
     if run.status != "completed" or not isinstance(run.result, dict):
         msg = f"the newest tailor run for {offer_id} ({run.runId}) has no result: {run.status}"
         raise ValueError(msg)
@@ -165,6 +183,61 @@ def collect(sessions: list[str], projects: Path) -> Collected:
     return Collected(relevant=list(by_id.values()), done={batch for batch, _ in batches})
 
 
+def collect_runs(manifest: BatchManifest, projects: Path | None = None) -> Collected:
+    """Gather the finished batches of every recorded relevance run of the current batch set.
+
+    A screen may be split over several runs, so all of them count. A batch screened more than once
+    keeps its newest screen only: an older one may have judged against another evidence library.
+    Rows come from the journals, which also hold the finished batches of a stopped run.
+    """
+    projects = projects or default_projects_dir()
+    if not manifest.batch_set_id:
+        msg = "the manifest has no batch set id to find the runs by; pass the saved result as FILE"
+        raise ValueError(msg)
+    runs = _read_runs(projects, "relevance", "batchSetId", manifest.batch_set_id)
+    if not runs:
+        msg = (
+            f"no relevance run with batchSetId {manifest.batch_set_id} under {projects}; "
+            "pass the saved result as FILE"
+        )
+        raise FileNotFoundError(msg)
+    batches: dict[int, list[ScoredItem]] = {}
+    for path, run in runs:
+        journal = path.parent.parent / "subagents" / "workflows" / path.stem / "journal.jsonl"
+        got = dict(_journal_results(journal)) if journal.is_file() else {}
+        print(f"relevance run started {run.started} ({run.status}): {len(got)} batches, {path}")
+        batches.update(got)
+    by_id = {row.id: row for rows in batches.values() for row in rows}
+    return Collected(relevant=list(by_id.values()), done=set(batches))
+
+
+def _as_result(got: Collected, batch_set_id: str) -> dict:
+    """The collected rows in the shape of the workflow's own return value, for ``persist``.
+
+    screenedBatches: the batches that returned, so persist --merge removes re-screen drops from
+    those only and leaves rows in unfinished batches alone (#515).
+    """
+    return {
+        "relevant": [r.model_dump() for r in got.relevant],
+        "screenedBatches": sorted(got.done),
+        "batchSetId": batch_set_id,
+    }
+
+
+def persist_runs() -> int:
+    """Merge the recorded screens of the current batch set; return 1 if batches are missing."""
+    manifest = load_manifest(AppSettings().results_dir)
+    got = collect_runs(manifest)
+    persist_result(_as_result(got, manifest.batch_set_id), merge=True)
+    print(f"{len(got.done)}/{manifest.batch_count} batches done")
+    gaps = missing_ranges(got.done, manifest.batch_count)
+    if gaps:
+        print("missing batches (a run still going may have no record yet); screen them with:")
+        for start, limit in gaps:
+            print(f"  startBatch: {start}, limitBatches: {limit}")
+    return 1 if gaps else 0
+
+
 def missing_ranges(done: set[int], batch_count: int) -> list[tuple[int, int]]:
     """Unfinished batches as ``(start, limit)`` runs, the form ``RANGES`` takes for a re-run."""
     ranges: list[tuple[int, int]] = []
@@ -201,14 +274,7 @@ def main(
     if batch_count is None:
         manifest = load_manifest(AppSettings().results_dir)
         batch_count, current = manifest.batch_count, manifest.batch_set_id
-    # screenedBatches: the batches that returned, so persist --merge removes re-screen drops from
-    # those only and leaves rows in unfinished batches alone (#515).
-    result = {
-        "relevant": [r.model_dump() for r in got.relevant],
-        "screenedBatches": sorted(got.done),
-        "batchSetId": screened,
-    }
-    out.write_text(json.dumps(result))
+    out.write_text(json.dumps(_as_result(got, screened)))
     if screened != current:
         print(f"{len(got.relevant)} JDs kept -> {out}, but the batches were re-chunked since")
         print("the screen, so its coverage is unknown. Store the rows that still match with:")

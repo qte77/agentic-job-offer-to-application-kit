@@ -85,6 +85,9 @@ def load_batches(results_dir: Path) -> dict[int, list[ScreenedJd]]:
 def load_manifest(results_dir: Path) -> BatchManifest:
     """Parse the manifest ``chunk`` wrote beside the batch files."""
     path = results_dir / "batches" / "manifest.json"
+    if not path.is_file():
+        msg = f"no {path}; run `chunk` before the screen"
+        raise FileNotFoundError(msg)
     return BatchManifest.model_validate_json(path.read_text())
 
 
@@ -314,7 +317,12 @@ def _route_lanes(rel: list[ScoredItem], valid: set[str]) -> tuple[int, int]:
 
 
 def main(src: Path | None = None, *, merge: bool = False) -> None:
-    """Write scored artifacts to results/; src defaults to sys.argv[1] when called directly.
+    """Persist the result file ``src`` (default: sys.argv[1]); see :func:`persist_result`."""
+    persist_result(load_result(src or Path(sys.argv[1])), merge=merge)
+
+
+def persist_result(data: dict, *, merge: bool = False) -> None:
+    """Write a relevance result's scored artifacts to results/.
 
     A ``best_lane`` not in :func:`ajoa_kit.ingest.load_lanes` is blanked (routed to ``unsorted/`` —
     never a junk ``results/<bogus>/`` dir) and tallied (#195). With ``merge`` (the #226 incremental
@@ -325,11 +333,8 @@ def main(src: Path | None = None, *, merge: bool = False) -> None:
     Every row is first matched to the batch record it was screened from (:func:`match_batches`,
     #513); unmatched rows are reported, not stored, and a result that matches none fails loud.
     """
-    if src is None:
-        src = Path(sys.argv[1])
     settings = AppSettings()
     results = settings.results_dir
-    data = load_result(src)
     rel, dropped = parse_relevant(data)  # parse-on-read: fail loud on a non-result; drop bad items
     batches = load_batches(results)
     rel, unmatched = match_batches(rel, [r for recs in batches.values() for r in recs])

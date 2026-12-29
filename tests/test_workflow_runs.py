@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from ajoa_kit import __main__ as cli
-from ajoa_kit import workflow_runs
+from ajoa_kit import chunk, workflow_runs
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -208,3 +208,133 @@ def test_persist_offer_with_an_empty_id_says_so(
     monkeypatch.setattr("sys.argv", ["ajoa-kit", "persist-offer", "--offer", ""])
     with pytest.raises(FileNotFoundError, match="no tailor run"):
         cli.main()
+
+
+@pytest.mark.parametrize("content", ["{", '{"runId": "wf_x"}', '{"other": "format"}'])
+def test_an_unreadable_run_record_does_not_block_the_others(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], content: str
+) -> None:
+    # A half-written record, or one from another Claude Code version, may belong to any workflow.
+    good = _run_record(tmp_path, "wf_a", "x:1", 10)
+    _run_record(tmp_path, "wf_bad", "x:1", 20).write_text(content)
+    assert workflow_runs.find_offer_run("x:1", tmp_path)[0] == good
+    assert "wf_bad.json" in capsys.readouterr().err  # the skipped one could be the wanted run
+
+
+def _screen(
+    projects: Path,
+    run_id: str,
+    start: int,
+    events: list[tuple[str, str, list[dict] | None]],
+    *,
+    set_id: str = "now",
+    **over: object,
+) -> None:
+    """Write one relevance run as Claude Code leaves it: the run record and the agents' journal."""
+    session = f"session-{run_id}"
+    _journal(projects, session, events)
+    runs = projects / session / "subagents" / "workflows"
+    (runs / "wf_test-1").rename(runs / run_id)
+    args = {"batchCount": 3, "batchSetId": set_id}
+    _run_record(projects, run_id, "", start, **{"workflowName": "relevance", "args": args, **over})
+
+
+def _batches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, set_id: str = "now") -> Path:
+    """A results dir with three one-JD batches (a, b, c) and a run folder beside it."""
+    results = tmp_path / "results"
+    (results / "batches").mkdir(parents=True)
+    for i, jd in enumerate("abc"):
+        record = {k: v for k, v in _row(jd, 0).items() if k in ("id", "title", "company")}
+        (results / "batches" / f"batch-{i:03d}.json").write_text(
+            json.dumps([{**record, "url": f"https://x/{jd}"}])
+        )
+    manifest = {"total_jobs": 3, "batch_size": 1, "batch_count": 3, "batch_set_id": set_id}
+    (results / "batches" / "manifest.json").write_text(json.dumps(manifest))
+    monkeypatch.setenv("AJOA_RESULTS_DIR", str(results))
+    monkeypatch.setattr(workflow_runs, "default_projects_dir", lambda: tmp_path / "projects")
+    return results
+
+
+def _persist_from_runs(monkeypatch: pytest.MonkeyPatch) -> int:
+    monkeypatch.setattr("sys.argv", ["ajoa-kit", "persist", "--from-runs"])
+    with pytest.raises(SystemExit) as stop:
+        cli.main()
+    assert isinstance(stop.value.code, int)
+    return stop.value.code
+
+
+def _stored(results: Path) -> dict[str, int]:
+    rows = json.loads((results / "jobs-scored.json").read_text())["relevant"]
+    return {r["id"]: r["score"] for r in rows}
+
+
+def test_persist_from_runs_joins_the_slices_of_the_current_batch_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The newest run alone would lose the first slice; every run would mix in another batch set,
+    # whose batch numbers mean other JDs. A stopped run has no result but keeps finished batches.
+    results = _batches(tmp_path, monkeypatch)
+    projects = tmp_path / "projects"
+    _screen(projects, "wf_1", 10, [("batch-000", "result", [_row("a", 5)])])
+    second = [("batch-001", "result", [_row("b", 4)]), ("batch-002", "result", [_row("c", 3)])]
+    _screen(projects, "wf_2", 1_798_542_000_000, second, status="killed", result=None)
+    _screen(projects, "wf_3", 30, [("batch-000", "result", [_row("b", 5)])], set_id="before")
+    assert _persist_from_runs(monkeypatch) == 0
+    assert _stored(results) == {"a": 5, "b": 4, "c": 3}
+    out = capsys.readouterr().out
+    assert "started 2026-12-29 11:00 UTC" in out
+    assert "wf_3" not in out
+
+
+def test_persist_from_runs_takes_the_newest_screen_of_a_batch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Screened again, say after the evidence library changed: the older verdict must not win by
+    # its higher score, nor bring back a JD the newer screen dropped.
+    results = _batches(tmp_path, monkeypatch)
+    projects = tmp_path / "projects"
+    new = [("batch-000", "result", [_row("a", 3)]), ("batch-001", "result", [])]
+    _screen(projects, "wf_a", 20, new)
+    old = [(f"batch-00{i}", "result", [_row(jd, 5)]) for i, jd in enumerate("abc")]
+    _screen(projects, "wf_b", 10, old)
+    assert _persist_from_runs(monkeypatch) == 0
+    assert _stored(results) == {"a": 3, "c": 5}
+
+
+def test_persist_from_runs_keeps_stored_rows_of_a_failed_batch_and_exits_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    results = _batches(tmp_path, monkeypatch)
+    (results / "jobs-scored.json").write_text(json.dumps({"relevant": [_row("b", 4)]}))
+    events = [("batch-000", "result", [_row("a", 5)]), ("batch-001", "failed", None)]
+    _screen(tmp_path / "projects", "wf_1", 10, events)
+    assert _persist_from_runs(monkeypatch) == 1
+    assert _stored(results) == {"a": 5, "b": 4}
+    assert "startBatch: 1, limitBatches: 2" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("set_id", "says"), [("", "no batch set id"), ("now", "no relevance run")])
+def test_persist_from_runs_never_uses_runs_it_cannot_tie_to_the_batches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, set_id: str, says: str
+) -> None:
+    # Runs and manifests from before #344 carry no id: equal, but not a match.
+    _batches(tmp_path, monkeypatch, set_id)
+    done = [("batch-000", "result", [_row("a", 5)])]
+    _screen(tmp_path / "projects", "wf_1", 10, done, set_id="")
+    monkeypatch.setattr("sys.argv", ["ajoa-kit", "persist", "--from-runs"])
+    with pytest.raises((ValueError, FileNotFoundError), match=rf"{says}.*FILE"):
+        cli.main()
+
+
+def test_chunk_prints_the_args_that_tie_a_screen_to_its_batches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    results = _batches(tmp_path, monkeypatch)
+    (results / "jobs-raw.json").write_text(json.dumps([{"id": "a"}, {"id": "b"}]))
+    chunk.main(batch=1)
+    printed = capsys.readouterr().out.splitlines()[-1]
+    args = json.loads(printed[printed.index("{") :])
+    manifest = json.loads((results / "batches" / "manifest.json").read_text())
+    assert args["batchCount"] == 2
+    assert args["batchSetId"] == manifest["batch_set_id"]
+    assert args["resultsDir"] == str(results)

@@ -119,6 +119,7 @@
 | ~~PR-B #346: refresh hint; `last-pull.json`; `scored_against` / `tailored_against`~~ | agent | shipped in #460 |
 | ~~PR-C #342, relevance half: `make relevance_headless` + `make relevance_collect` (journal-based, replaces the `batch_set_id` / per-batch-files design)~~ | agent | shipped in #476 (see the PR-C note above) |
 | ~~#342 tailor half: `persist-offer --offer ID` reads the run record~~ | agent | built 2026-12-29 |
+| ~~#342 in-session screens: `persist --from-runs` reads the runs of the current batch set~~ | agent | built 2026-12-29; not yet used on a real screen |
 | ~~#344 (resume vs a recomputed delta): `batch_set_id` in the manifest~~ | agent | built 2026-12-29 |
 | ~~PR-E: `decision-prefilter` subcommand with Jev and Clef backends; shadow-mode report on the 2026-10-19 screen~~ | agent | shipped in #462 (results above) |
 | ~~Pre-filter next step: switch Jev on at a zero-loss threshold, or add per-lane questions and re-run the shadow test~~ | owner | shipped in #463: `chunk --decision-gate` (Jev below 0.25 skipped). Live check on one 40-JD batch: 26 skipped, none of Claude's 5 kept JDs among them |

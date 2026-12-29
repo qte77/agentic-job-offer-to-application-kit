@@ -348,6 +348,11 @@ def test_persist_without_batch_records_fails_loud(
     assert not (tmp_path / "results" / "jobs-scored.json").exists()
 
 
+def test_a_missing_manifest_says_to_run_chunk(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match=r"manifest\.json.*chunk"):
+        persist_scored.load_manifest(tmp_path)
+
+
 def test_persist_fails_loud_when_no_row_matches(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -74,9 +74,8 @@ ingest: ## Ingest JDs into <results dir>/jobs-raw.json (set POLYFETCH_DIR)
 chunk: ## Batch the ingested corpus into <results dir>/batches/
 	uv run ajoa-kit chunk
 
-persist: ## Persist a relevance result: make persist FILE=<output.json>
-	test -n "$(FILE)" || { echo "usage: make persist FILE=<workflow-output.json>"; exit 2; }
-	uv run ajoa-kit persist "$(FILE)"
+persist: ## Merge the recorded relevance screens of the current batches, or a saved result: make persist [FILE=<output.json>]
+	uv run ajoa-kit persist $(if $(FILE),"$(FILE)" --merge,--from-runs)
 
 relevance_headless: ## Screen <results dir>/batches/ as detached `claude -p` slices (SLICES=4 or RANGES="s:n ..."); log in <results dir>/run/relevance/
 	mkdir -p "$(RESULTS)/run/relevance"

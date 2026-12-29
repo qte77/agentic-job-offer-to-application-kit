@@ -56,9 +56,9 @@ for r in $RANGES; do
 import json, sys
 out = sys.argv[4]
 print(json.dumps({'rootDir': '.', 'resultsDir': sys.argv[5], 'batchCount': int(sys.argv[1]), 'startBatch': int(sys.argv[2]),
-  'limitBatches': int(sys.argv[3]), 'lanes': json.load(open(f'{out}/lanes.json')),
+  'limitBatches': int(sys.argv[3]), 'batchSetId': sys.argv[6], 'lanes': json.load(open(f'{out}/lanes.json')),
   'location': json.load(open(f'{out}/location.json')), 'tenure': json.load(open(f'{out}/tenure.json'))}))
-" "$N" "$start" "$limit" "$OUT" "$RESULTS")
+" "$N" "$start" "$limit" "$OUT" "$RESULTS" "$SET")
   # -p stops background workflows 10 min after its last turn unless this ceiling is 0.
   # Read-only on purpose: the screen only reads batches; write access let agents drop scratch
   # files (with personal data) into the repo root. Results come back via the workflow journal.
