@@ -199,6 +199,8 @@ def main(batch: int = DEFAULT_BATCH, *, new: bool = False, decision_gate: bool =
         jobs = gate(jobs, results, score=make_scorer(GATE_BACKEND, results, settings.config_dir))
     out = results / "batches"
     out.mkdir(parents=True, exist_ok=True)
+    # The manifest goes first: if this run stops half-way, no set id names a mix of batch files.
+    (out / "manifest.json").unlink(missing_ok=True)
     for stale in out.glob("batch-*.json"):  # clear previous run
         stale.unlink()
 

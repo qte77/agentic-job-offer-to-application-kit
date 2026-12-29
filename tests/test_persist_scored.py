@@ -446,17 +446,24 @@ def test_merge_removes_nothing_when_the_batches_were_rechunked(
     assert "re-chunked since the screen" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("screened_set", [{"batchSetId": "set-0"}, {}])
+@pytest.mark.parametrize(
+    ("screened_set", "current"),
+    # The last case: batches from before the id existed; two missing ids are no match.
+    [({"batchSetId": "set-0"}, "set-1"), ({}, "set-1"), ({"batchSetId": ""}, "")],
+)
 def test_merge_removes_nothing_when_the_result_is_not_from_this_batch_set(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     screened_set: dict,
+    current: str,
 ) -> None:
     # #344: batch 0 of an older set was screened and kept nothing. After a re-chunk, batch 0 holds
     # a stored offer that screen never read; no kept row can reveal it, only the set id does.
     _run(tmp_path, monkeypatch, {"relevant": [_item("a", "ml", 5)]})
     stale = {"relevant": [], "screenedBatches": [0], **screened_set}
-    results = _run(tmp_path, monkeypatch, stale, merge=True, batches=[[_record("a")]])
+    results = _run(
+        tmp_path, monkeypatch, stale, merge=True, batches=[[_record("a")]], batch_set_id=current
+    )
     assert _scored_ids(results) == {"a"}
     assert "none removed" in capsys.readouterr().out
