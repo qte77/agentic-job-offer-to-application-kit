@@ -1,8 +1,8 @@
 // Hiring charts (#2 / plan 006 S2b) — vendored Chart.js (global) + trends.js's fetch/URL helpers.
 // TWO top-N line charts (the geo-by-field / company space is unbounded, so plotting every key would
 // be an unreadable hundred-line chart — only the most-hiring buckets are drawn):
-//   * PUBLISHABLE geo-by-field — Market-trends tab; loaded same-origin-first then the `data` branch,
-//     exactly like the keyword trends (aggregate `{week,counts}`, no company names).
+//   * PUBLISHABLE geo-by-field — Market-trends tab; loaded together with the keyword
+//     trends, from the same source (aggregate `{week,counts}`, no company names).
 //   * LOCAL per-company — Companies tab; SAME-ORIGIN only (business data, never cross-origin; present
 //     only in `make preview`'s bundle), so the published site never shows it.
 //
@@ -10,7 +10,7 @@
 // by the orchestrator (app.js), mirroring trends.js.
 
 import { cssVar } from "./dom-utils.js";
-import { fetchTrends, GRANULARITIES, loadSeries, windowRecords } from "./trends.js";
+import { fetchTrends, GRANULARITIES, windowRecords } from "./trends.js";
 
 const TOP_N = 10; // most-hiring buckets to plot; the long tail is dropped (unreadable otherwise).
 
@@ -40,11 +40,11 @@ export function invalidateHiring() {
   companyPainted = false;
 }
 
-// Publishable geo-by-field: same-origin first, then the data branch (like loadRealTrends). Returns
-// `{records, gran}`, like loadRealTrends.
-export async function loadRealHiring(gran = "week") {
+// Publishable geo-by-field from one of trends.js's dataSources(). Returns `{records, gran}`, like
+// loadRealTrends.
+export async function loadRealHiring(source, gran = "week") {
   const g = HIRING[gran] ?? HIRING.week;
-  const records = await loadSeries(g.file);
+  const records = await fetchTrends(`${source}/${g.file}`);
   return records ? { records, gran: g } : null;
 }
 

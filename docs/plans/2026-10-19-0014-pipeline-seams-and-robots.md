@@ -118,7 +118,8 @@
 | ~~Persist the 4 in-flight relevance slices, re-run `pack-plan` at score 4 and 5, report~~ | agent | done 2026-10-20: score 5 = 121 live (25 packed), score 4+ = 956 live (44 packed) |
 | ~~PR-B #346: refresh hint; `last-pull.json`; `scored_against` / `tailored_against`~~ | agent | shipped in #460 |
 | ~~PR-C #342, relevance half: `make relevance_headless` + `make relevance_collect` (journal-based, replaces the `batch_set_id` / per-batch-files design)~~ | agent | shipped in #476 (see the PR-C note above) |
-| #342 tailor half (`persist-offer` from the run record) and #344 (resume vs a recomputed delta) | agent | #342 open; #344 built 2026-12-29 (`batch_set_id` in the manifest) |
+| ~~#342 tailor half: `persist-offer --offer ID` reads the run record~~ | agent | built 2026-12-29 |
+| ~~#344 (resume vs a recomputed delta): `batch_set_id` in the manifest~~ | agent | built 2026-12-29 |
 | ~~PR-E: `decision-prefilter` subcommand with Jev and Clef backends; shadow-mode report on the 2026-10-19 screen~~ | agent | shipped in #462 (results above) |
 | ~~Pre-filter next step: switch Jev on at a zero-loss threshold, or add per-lane questions and re-run the shadow test~~ | owner | shipped in #463: `chunk --decision-gate` (Jev below 0.25 skipped). Live check on one 40-JD batch: 26 skipped, none of Claude's 5 kept JDs among them |
 | Decision pre-filter follow-ups: shared `decide()` (merged 2026-10-24 with a Clef backend), re-validation, per-lane questions | agent | moved to #468 |

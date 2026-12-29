@@ -6,7 +6,7 @@ Usage::
     ajoa-kit chunk [--batch-size N] [--new]
     ajoa-kit collect-relevance <sessions.txt> --out <relevant.json>
     ajoa-kit persist <workflow-result.json> [--merge]
-    ajoa-kit persist-offer <workflow-result.json> [--slug SLUG]
+    ajoa-kit persist-offer <workflow-result.json> | --offer <id> [--slug SLUG]
     ajoa-kit drift-check
     ajoa-kit evidence-diff <old-library.json> [new-library.json]
     ajoa-kit refresh [--lane NAME] [--delete] [--dry-run]
@@ -68,8 +68,14 @@ def _persist(args: argparse.Namespace) -> None:
 def _persist_offer(args: argparse.Namespace) -> None:
     """Persist a tailor workflow result into a per-offer pack."""
     from ajoa_kit.persist_offer import main as run
+    from ajoa_kit.workflow_runs import find_offer_run
 
-    run(src=Path(args.file), slug=args.slug)
+    if args.offer is not None:
+        src, record = find_offer_run(args.offer)
+        print(f"reading tailor run started {record.started}: {src}")
+    else:
+        src = Path(args.file)
+    run(src=src, slug=args.slug)
 
 
 def _drift_check(args: argparse.Namespace) -> None:
@@ -222,7 +228,7 @@ def _freelance(_args: argparse.Namespace) -> None:
 
 
 def _discover_slugs(args: argparse.Namespace) -> None:
-    """Discover new first-party ATS slugs from startups.gallery into results/emerging-slugs.json."""
+    """List first-party ATS slugs from startups.gallery in results/emerging-slugs.json."""
     from ajoa_kit.models import SgFilters
     from ajoa_kit.startups_gallery import main as run
 
@@ -330,7 +336,11 @@ def main() -> None:
     offer_p = sub.add_parser(
         "persist-offer", help="Write a per-offer application pack from a workflow-result JSON."
     )
-    offer_p.add_argument("file", metavar="FILE", help="Path to workflow-result.json.")
+    source = offer_p.add_mutually_exclusive_group(required=True)
+    source.add_argument("file", metavar="FILE", nargs="?", help="Path to workflow-result.json.")
+    source.add_argument(
+        "--offer", metavar="ID", help="Read the newest tailor run of this offer id instead (#342)."
+    )
     offer_p.add_argument("--slug", default=None, help="Offer slug (default: pack slug/id).")
     offer_p.set_defaults(func=_persist_offer)
 
@@ -563,8 +573,9 @@ def main() -> None:
     dsg = sub.add_parser(
         "discover-slugs",
         help=(
-            "Render a filtered startups.gallery jobs page and emit new first-party ATS slugs into "
-            "results/emerging-slugs.json (local, for human review). Requires polyfetch env."
+            "Render a filtered startups.gallery jobs page and list its first-party ATS slugs in "
+            "results/emerging-slugs.json (local, for human review; not compared with your seed). "
+            "Requires polyfetch env."
         ),
     )
     dsg.add_argument(
