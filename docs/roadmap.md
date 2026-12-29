@@ -227,12 +227,14 @@ Released with the next version; the details are in the `changelog.d/` fragments.
 - Headless relevance runs (`make relevance_headless`, #342, relevance half) and the opt-in
   decision-model gate (`chunk --decision-gate`, #462, #463).
 - Link checks on every pack artifact (#526, #530, #541).
+- Stale-batch guard: a screen of an earlier batch set never removes stored offers (#344).
 - `persist-offer --offer ID` reads the pack from the tailor run itself, no saved file (#342).
 - `ajoa-kit freelance`: private freelancermap searches, off by default (ADR-0002 exception).
 
 ## Next
 
-- The stale-batch guard (#344).
+- The rest of the workflow-to-persist hand-off (#342): the result of a relevance screen run in a
+  session is still saved by hand; the headless route collects its own.
 
 ## Later — hardening & reach
 

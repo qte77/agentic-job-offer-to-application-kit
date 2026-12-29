@@ -2,13 +2,15 @@
 // evidence library + the target lanes, and shortlist with per-lane fit scores.
 //
 // EXECUTION MODEL: a Claude Code Workflow-tool script (not node/make). Ingest + chunk first
-// (see CONTRIBUTING.md §Commands), read the batch count from
+// (see CONTRIBUTING.md §Commands), read the batch count and set id from
 // results/batches/manifest.json, then run:
 //
 //   Workflow({ scriptPath: '.claude/workflows/cc-workflow-relevance.js', args: {
 //     rootDir:     '.',     // repo root holding results/batches/ + results/evidence-library.json
 //     resultsDir:  '<path>', // optional — the results dir itself (default `${rootDir}/results`)
 //     batchCount:  N,       // REQUIRED — results/batches/manifest.json .batch_count
+//     batchSetId:  '<id>',  // results/batches/manifest.json .batch_set_id — returned with the
+//                           //   result; without it `persist --merge` removes no dropped rows (#344)
 //     limitBatches: K,      // optional — sample the first K batches (dry run)
 //     startBatch:  S,       // optional — begin at batch S (default 0); with limitBatches, screens
 //                           //   S..S+K-1. Concurrent runs over disjoint slices raise throughput.
@@ -20,6 +22,9 @@
 // ⚠️ RESUME: Workflow resumeFromRunId replays completed agents from cache SAME-SESSION only — and a
 // re-run of `ingest --merge` / `chunk --new` recomputes the delta, so the batch files a paused run
 // references may silently change; after any re-chunk, start a fresh run instead of resuming.
+// The set id is part of each agent's prompt, so a resume with a new id screens again instead of
+// returning cached results of the old batches. Persist compares batchSetId with the manifest and
+// removes no stored rows on a mismatch (#344).
 //
 // Persist the returned shortlist with `ajoa-kit persist` — see CONTRIBUTING.md §Commands.
 //
@@ -158,7 +163,7 @@ When the JD states no tenure requirement, leave deal_breaker for other concerns 
 tenure.
 `
     : ''
-  return `You are screening job descriptions for ONE candidate against the target lanes (${LANES.join(', ')}). Read the JSON file at ${path} with the Read tool — it is an array of ~40 job descriptions, each {id, title, company, location, url, description, ...}. The description is an excerpt of the posting; when a JD also has a "constraints" field, it holds sentences from the rest of the posting that state limits (where to live or work, office attendance, work authorisation, clearance, languages). Read it when you set deal_breaker.
+  return `You are screening job descriptions for ONE candidate against the target lanes (${LANES.join(', ')}). Read the JSON file at ${path} (batch set ${cfg.batchSetId || 'unknown'}) with the Read tool — it is an array of ~40 job descriptions, each {id, title, company, location, url, description, ...}. The description is an excerpt of the posting; when a JD also has a "constraints" field, it holds sentences from the rest of the posting that state limits (where to live or work, office attendance, work authorisation, clearance, languages). Read it when you set deal_breaker.
 
 ${brief}
 ${location}
@@ -211,6 +216,7 @@ return {
   byLane,
   batchesProcessed: results.length,
   screenedBatches,
+  batchSetId: cfg.batchSetId || '',
   relevant,
   locationFlaggedCount: locationFlagged,
   tenureFlaggedCount: tenureFlagged,

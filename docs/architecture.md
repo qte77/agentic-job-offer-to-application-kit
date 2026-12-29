@@ -120,7 +120,7 @@ built).
 | Trends week | `models.WeekCounts` | **pydantic** (write-side) | trend-snapshot → dashboard | `public-data/trends.ndjson` |
 | Trends day | `models.DayCounts` | **pydantic** (write-side) | trend-snapshot → dashboard (#187) | `public-data/trends-daily.ndjson` |
 | Trends month | `models.MonthCounts` | **pydantic** (write-side) | trend-snapshot → dashboard (#188) | `public-data/trends-monthly.ndjson` |
-| Batches + manifest | `chunk.main` | dict — untyped | chunk → relevance | `results/batches/*.json` |
+| Batches + manifest | `chunk.main` | batches: dict, read back as **pydantic** `ScreenedJd`; manifest: **pydantic** `BatchManifest` (`batch_set_id`, #344) | chunk → relevance → persist | `results/batches/*.json` |
 | Shortlist | relevance.js schema / `persist_scored` / `refresh` | JSON-Schema (JS) → **pydantic** `ScoredItem` parse-on-read (persist + merge/refresh re-reads) + `stale`/`last_checked` (#214) + `closed_at_source` (#562) + `deadline`/`deal_breaker` (#271) | relevance → persist → refresh → dashboard | `results/LANE/shortlist.json` / `.md` |
 | Workflow journal | Claude Code (undocumented format) / `workflow_runs` | JSONL → **pydantic** `JournalEntry`, rows via `parse_relevant` (parse-on-read) | headless relevance → `collect-relevance` → persist (#342) | `~/.claude/projects/<cwd-slug>/<session>/subagents/workflows/*/journal.jsonl` |
 | Workflow run record | Claude Code (undocumented format) / `workflow_runs` | JSON → **pydantic** `RunRecord` (parse-on-read) | tailor → `persist-offer --offer` (#342) | `~/.claude/projects/<cwd-slug>/<session>/workflows/<runId>.json` |
@@ -221,7 +221,9 @@ existing shortlists — new offers into current lanes, never a re-bucket. If a `
 reassign an offer's `best_lane`, `persist` evicts it from the old lane bucket so it never
 double-buckets (#236). A stored offer that a re-screened batch read but did not keep is removed, as a
 fresh screen would drop it; only the batches the result lists in `screenedBatches` count, and a run
-with an unmatched or malformed row, or with a kept row outside those batches, removes nothing (#515). Every persist first ties each row to the batch record
+with an unmatched or malformed row, or with a kept row outside those batches, removes nothing (#515). Neither does a result whose
+`batchSetId` is missing or differs from the manifest's `batch_set_id`: its batch numbers may name other
+offers since a re-chunk (#344). Every persist first ties each row to the batch record
 it was screened from and takes the id, url, company and title from that record, not from the agent;
 unmatched rows are reported and not stored (#513).
 

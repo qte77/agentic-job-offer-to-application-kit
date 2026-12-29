@@ -100,6 +100,42 @@ def test_sessions_file_with_a_non_uuid_line_fails_loud(tmp_path: Path) -> None:
         workflow_runs.main(bad, out=tmp_path / "o.json", projects=tmp_path, batch_count=1)
 
 
+def _collect_with_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, screened: str) -> int:
+    """Collect one finished slice of set ``screened`` while results/batches holds ``now``."""
+    batches = tmp_path / "results" / "batches"
+    batches.mkdir(parents=True)
+    manifest = {"total_jobs": 1, "batch_size": 40, "batch_count": 1, "batch_set_id": "now"}
+    (batches / "manifest.json").write_text(json.dumps(manifest))
+    monkeypatch.setenv("AJOA_RESULTS_DIR", str(tmp_path / "results"))
+    _journal(tmp_path / "projects", S1, [("batch-000", "result", [_row("a", 5)])])
+    sessions = tmp_path / "sessions.txt"
+    sessions.write_text(f"# batch set {screened}\n{S1}  # batches 0..0\n")
+    return workflow_runs.main(
+        sessions, out=tmp_path / "relevant.json", projects=tmp_path / "projects"
+    )
+
+
+def test_collected_result_names_the_batch_set_it_was_screened_from(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _collect_with_set(tmp_path, monkeypatch, "now") == 0
+    assert json.loads((tmp_path / "relevant.json").read_text())["batchSetId"] == "now"
+
+
+def test_collect_stops_when_the_batches_were_rechunked_since_the_screen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # #344: "1/1 batches done" would be a lie, the finished batch belongs to another set. The rows
+    # are still written, since the screen was paid for.
+    assert _collect_with_set(tmp_path, monkeypatch, "before") == 1
+    written = json.loads((tmp_path / "relevant.json").read_text())
+    assert [r["id"] for r in written["relevant"]] == ["a"]
+    assert written["batchSetId"] == "before"
+    out = capsys.readouterr().out
+    assert "re-chunked" in out
+    assert "RANGES" not in out
+
+
 def _run_record(projects: Path, run_id: str, offer: str, start: int, **over: object) -> Path:
     """Write one finished tailor run record, the file ``persist-offer --offer`` looks up."""
     record = {

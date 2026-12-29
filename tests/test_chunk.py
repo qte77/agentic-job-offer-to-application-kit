@@ -257,3 +257,38 @@ def test_chunk_constraints_survive_the_cap_and_skip_skill_noise(
     assert len(field) <= chunk.CONSTRAINTS_CAP
     assert "proficient in Python" not in field
     assert "hybrid cloud" not in field
+
+
+def test_batch_set_id_follows_the_batch_contents(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # #344: same input, same id, so an identical re-chunk does not orphan a finished screen; moving
+    # a JD to another batch changes the id even though the set of JDs is the same.
+    results = _setup(tmp_path, monkeypatch)
+
+    def set_id(ids: list[str], size: int) -> str:
+        (results / "jobs-raw.json").write_text(json.dumps([{"id": i} for i in ids]))
+        chunk.main(batch=size)
+        manifest = json.loads((results / "batches" / "manifest.json").read_text())
+        return manifest["batch_set_id"]
+
+    first = set_id(["a", "b"], 1)
+    assert first
+    assert set_id(["a", "b"], 1) == first
+    assert set_id(["b", "a"], 1) != first
+    assert set_id(["a", "b"], 2) != first
+
+
+def test_an_interrupted_rechunk_leaves_no_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # #344: the old set id beside new batch files would let `persist --merge` take a result of the
+    # old set as current. The second record fails after the first batch file was written.
+    results = _setup(tmp_path, monkeypatch)
+    (results / "jobs-raw.json").write_text(json.dumps([{"id": "a"}]))
+    chunk.main(batch=1)
+    (results / "jobs-raw.json").write_text(json.dumps([{"id": "b"}, None]))
+    with pytest.raises((TypeError, AttributeError)):
+        chunk.main(batch=1)
+    assert (results / "batches" / "batch-000.json").is_file()
+    assert not (results / "batches" / "manifest.json").exists()

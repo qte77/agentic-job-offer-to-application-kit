@@ -58,9 +58,10 @@ Workflow({ scriptPath: ".claude/workflows/cc-workflow-evidence-library.js",
 # (with AJOA_RESULTS_DIR set, `results/` means that dir; pass it to the workflows as `resultsDir`)
 POLYFETCH_DIR=../polyfetch-scrape make ingest        # -> results/jobs-raw.json
 make chunk                                           # -> results/batches/ (+ manifest.json)
-# relevance: batchCount = results/batches/manifest.json .batch_count; save the result, then persist:
+# relevance: batchCount / batchSetId = .batch_count / .batch_set_id in results/batches/manifest.json;
+# save the result, then persist:
 Workflow({ scriptPath: ".claude/workflows/cc-workflow-relevance.js",
-           args: { rootDir: ".", batchCount: <N> } })
+           args: { rootDir: ".", batchCount: <N>, batchSetId: "<id>" } })
 make persist FILE=<relevance-output.json>            # -> results/<lane>/shortlist.*
 # ...or, for a large batch set, skip the manual hand-off: run the screen as detached headless
 # `claude -p` slices, then collect them from their workflow journals and persist (#342):
@@ -98,7 +99,7 @@ POLYFETCH_DIR=../polyfetch-scrape scripts/ingest.sh --merge       # updates resu
 uv run ajoa-kit chunk --new                                       # batch only the corpus.json delta
 # optional: add --decision-gate to skip JDs the Jev decision model scores below 0.25
 # (needs TYPESAFE_API_KEY in .env; each skip is listed in results/decision-prefilter/skipped.jsonl)
-# relevance (Workflow tool) over the delta batches; save the result, then:
+# relevance (Workflow tool) over the delta batches, with batchSetId; save the result, then:
 uv run ajoa-kit persist --merge <relevance-output.json>           # union by id into shortlists
 ```
 

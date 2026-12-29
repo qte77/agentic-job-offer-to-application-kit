@@ -188,6 +188,19 @@ class ScoredItem(BaseModel):
     scored_against: str = ""
 
 
+class BatchManifest(BaseModel):
+    """``results/batches/manifest.json``: the batch set ``chunk`` wrote.
+
+    ``batch_set_id`` is a hash of the batch files, so a screen result can say which set its batch
+    numbers belong to (#344). Empty in a manifest written before the id existed.
+    """
+
+    total_jobs: int
+    batch_size: int
+    batch_count: int
+    batch_set_id: str = ""
+
+
 class ScreenedJd(BaseModel):
     """A JD record as the relevance screen read it, from ``results/batches/batch-NNN.json`` (#513).
 

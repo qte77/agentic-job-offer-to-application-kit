@@ -31,10 +31,11 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from ajoa_kit.models import ScoredItem  # noqa: TC001 -- pydantic resolves field types at runtime
-from ajoa_kit.persist_scored import parse_relevant
+from ajoa_kit.persist_scored import load_manifest, parse_relevant
 from ajoa_kit.settings import AppSettings
 
 BATCH_LABEL = re.compile(r"batch-(\d+)$")
+BATCH_SET = re.compile(r"^# batch set (\w+)$", re.M)
 SESSION_ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
@@ -126,6 +127,12 @@ def read_sessions(path: Path) -> list[str]:
     return ids
 
 
+def read_batch_set(path: Path) -> str:
+    """The batch set the slices screened, from the sessions file's ``# batch set <id>`` line."""
+    match = BATCH_SET.search(path.read_text())
+    return match.group(1) if match else ""
+
+
 def _journal_results(journal: Path) -> list[tuple[int, list[ScoredItem]]]:
     """``(batch number, kept rows)`` for every finished batch agent in one journal."""
     labels: dict[str, str] = {}
@@ -180,6 +187,9 @@ def main(
 ) -> int:
     """Write ``{"relevant": [...]}`` to ``out``; return 1 and print re-run ranges if batches miss.
 
+    Also returns 1 when ``chunk`` replaced the batches after the screen started: the finished batch
+    numbers then belong to another set, so neither coverage nor gaps can be told (#344).
+
     Args:
         sessions_file: The slices' session ids, one per line (written by the headless script).
         out: Where to write the combined result (feed it to ``ajoa-kit persist --merge``).
@@ -187,16 +197,23 @@ def main(
         batch_count: Batches in the screened set (default: ``results/batches/manifest.json``).
     """
     got = collect(read_sessions(sessions_file), projects or default_projects_dir())
+    screened = current = read_batch_set(sessions_file)
     if batch_count is None:
-        manifest = AppSettings().results_dir / "batches" / "manifest.json"
-        batch_count = int(json.loads(manifest.read_text())["batch_count"])
+        manifest = load_manifest(AppSettings().results_dir)
+        batch_count, current = manifest.batch_count, manifest.batch_set_id
     # screenedBatches: the batches that returned, so persist --merge removes re-screen drops from
     # those only and leaves rows in unfinished batches alone (#515).
     result = {
         "relevant": [r.model_dump() for r in got.relevant],
         "screenedBatches": sorted(got.done),
+        "batchSetId": screened,
     }
     out.write_text(json.dumps(result))
+    if screened != current:
+        print(f"{len(got.relevant)} JDs kept -> {out}, but the batches were re-chunked since")
+        print("the screen, so its coverage is unknown. Store the rows that still match with:")
+        print(f"  ajoa-kit persist {out} --merge")
+        return 1
     print(f"{len(got.done)}/{batch_count} batches done, {len(got.relevant)} JDs kept -> {out}")
     gaps = missing_ranges(got.done, batch_count)
     if gaps:
