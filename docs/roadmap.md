@@ -64,7 +64,7 @@
   first-seen-new), via a `last_changed` corpus stamp.
 - PII-free trends relocation (#210): the publishable keyword-only trends moved out of the PII dir
   `results/` into a dedicated git-ignored `public-data/` (`AJOA_PUBLIC_DATA_DIR`), so `results/` is now
-  **exclusively PII**. `make trends_data` builds the `data`-branch tree from `public-data/` and a
+  **private only**. `make trends_data` builds the `data`-branch tree from `public-data/` and a
   **tree-allowlist guard** aborts the push if anything other than `public-data/{trends,hiring}*.ndjson`
   slipped in — the publish boundary is now structural + enforced, not just conventional.
 - UI theming converged on the qte77 brand (#112/#117): EyeRest tokens, `qte77-theme` storage key,

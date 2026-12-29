@@ -60,7 +60,7 @@ Build the evidence library once, upstream, via the Stage-1 Workflow
 ### Polyfetch venv-borrow
 
 The network-touching subcommands (`ingest`, `probe`, `refresh`, `verify-sources`, `discover`,
-`freelance`) lazy-import `polyfetch_scrape` and run inside the sibling
+`discover-yc`, `discover-slugs`, `freelance`) lazy-import `polyfetch_scrape` and run inside the sibling
 [polyfetch-scrape](https://github.com/qte77/polyfetch-scrape) venv rather than this repo's.
 `scripts/ingest.sh` wraps the recipe for ingest; for the others run it directly:
 
@@ -87,6 +87,9 @@ ingest/chunk/persist ones). Most take a positional path or no args; the flags:
 | `collect-relevance` | `SESSIONS` — the slices' session-id file `scripts/relevance_headless.sh` writes · `--out FILE` — the combined `{"relevant": [...], "screenedBatches": [...]}` for `persist --merge` · reads each session's workflow journal under `~/.claude/projects/<cwd-slug>/`; exits 1 with a `RANGES="..."` re-run line when batches are missing (#342) |
 | `persist` | `FILE` — the relevance workflow result · `--merge` — union into the existing shortlists / `jobs-scored.json` by id instead of overwriting (#226) |
 | `persist-offer` | `FILE` — the tailor workflow result · `--slug <slug>` · writes a `jd-truncation-check.md` review aid when the source JD sat at the ingest description cap (#347) |
+| `pack-plan` | writes `results/pack-plan.json`, the shortlist rows the policy selects that have no pack yet · `--min-score N` · `--max-packs N` (0 = unlimited) · `--lanes L1,L2` · `--json` — print the list · `--dry-run` — don't write the file |
+| `drift-check` | — reports packs whose rendered files no longer match their `result.json` (#366) |
+| `evidence-diff` | `OLD` `[NEW]` — evidence-library fields a rebuild added, removed or changed; `NEW` defaults to the live library (#414) |
 | `refresh` | reconcile shortlists vs the corpus `delisted` state + a read-only URL re-probe · `--lane <name>` (default: all buckets) · `--delete` (remove vs flag `stale`) · `--dry-run` · runs via the [venv-borrow](#polyfetch-venv-borrow) (the re-probe imports `polyfetch_scrape`) |
 | `verify-sources` | re-probe every `config/default-seed.json` `feeds`/`ats` source (read-only, no auth), stamp `_date_verified` on the live ones, report the rest for manual triage · `--dry-run` (#217) · runs via the [venv-borrow](#polyfetch-venv-borrow) |
 | `ats-check` | `FILE` — a CV markdown file |
@@ -101,6 +104,8 @@ ingest/chunk/persist ones). Most take a positional path or no args; the flags:
 | `trend-snapshot` | — (see [§Trends data branch](#trends-data-branch)) |
 | `companies-snapshot` | — company-hiring series: publishable geo-by-field + local per-company (see [§Trends data branch](#trends-data-branch)) |
 | `discover` | — reads the config `discovery` source (yc-oss) → emerging/hiring company signal in `results/emerging-companies.json` (local business data, never published; needs polyfetch env) (#292) |
+| `discover-yc` | follows the yc-oss hiring feed to public YC job pages → `results/yc-jobs.json` (local, never published; needs polyfetch env) · `--terms CSV` — keep only companies matching these keywords (default: all) · `--limit N` — cap the companies followed (default 0 = no cap) |
+| `discover-slugs` | reads a filtered startups.gallery jobs page → the ATS slugs on it in `results/emerging-slugs.json` for human review, not compared with your seed (needs polyfetch env) · `--location LOC` · `--job-title TITLE` · `--company-name NAME` |
 | `freelance` | — reads the freelancermap searches in the git-ignored `config/freelance.json`, one page each, into `results/freelance/` (`jobs-raw.json`, `corpus.json`, weekly `trends.ndjson`); never published, off when the file is absent. Format: `{"freelancermap": [{"site": "com", "query": "azure"}]}`, `site` is `de` (Germany, Austria, Switzerland) or `com` (elsewhere), at most 20 searches. Allowed only within the [ADR-0002 exception](docs/decisions/0002-source-tos-tiers.md#exception-the-private-freelancermap-reader-2026-12-26). To batch these ads for screening, set `AJOA_RESULTS_DIR` to that folder for that one `chunk` command only · runs via the [venv-borrow](#polyfetch-venv-borrow) |
 | `status` | `<slug>` — set/read a local application-outcome status per offer · `--stage <applied/responded/interview/offer/rejected>` `--date <YYYY-MM-DD>` `--notes <text>` (#273) |
 | `decision-prefilter` | shadow-tests a decision-model pre-filter against the last relevance screen: scores a stratified sample (half kept, half dropped) with one "fits any lane?" question and prints recall of kept offers and the share of JDs a gate would drop, per threshold · `--backend jev\|clef` (default `jev`) · `--sample N` (default 500) · `--seed N` · writes `results/decision-prefilter/<backend>.jsonl` · sends the JD text and a short candidate summary to the chosen API · gates nothing yet |
@@ -122,6 +127,9 @@ Per-adapter endpoint URLs live in `src/ajoa_kit/sources.py`; sources are ToS-tie
 | `TYPESAFE_API_KEY` | *(unset)* | key for the TypeSafe Jev decision model used by `chunk --decision-gate` and `decision-prefilter --backend jev`; keep it in `.env` |
 | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | *(unset)* | token (Workers AI scope) and account id for `decision-prefilter --backend clef` (Cloudflare Clef-flash); keep them in `.env` |
 | `.env` file | *(none)* | optional dotenv (`AppSettings.env_file`, `src/ajoa_kit/settings.py`) that sets any `AJOA_*` override above; git-ignored — keep private paths out of the repo |
+
+The issue-triage workflow reads two repo secrets, set in the GitHub repo settings and not in `.env`:
+`CF_WORKERS_AI_TOKEN` (key for the model endpoint) and `LLM_BASE_URL` (its address).
 
 ## Opening a PR
 
