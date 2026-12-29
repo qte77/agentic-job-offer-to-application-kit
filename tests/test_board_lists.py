@@ -35,19 +35,25 @@ def _serve(monkeypatch: pytest.MonkeyPatch, answer: Callable[[str], Any]) -> lis
 
 
 @pytest.mark.parametrize(
-    ("listed", "open_ad", "closed_ad"),
+    ("listed", "open_ad", "closed_ad", "host"),
     [
-        (123, "greenhouse:acme:123", "greenhouse:acme:456"),  # Greenhouse ids are numbers
-        ("a1-b2", "ashby:Acme:a1-b2", "ashby:Acme:c3-d4"),
+        (
+            123,
+            "greenhouse:acme:123",
+            "greenhouse:acme:456",
+            "greenhouse.io",
+        ),  # Greenhouse ids are numbers
+        ("a1-b2", "ashby:Acme:a1-b2", "ashby:Acme:c3-d4", "ashbyhq.com"),
     ],
 )
 def test_a_listed_ad_is_open_and_an_absent_one_closed(
-    monkeypatch: pytest.MonkeyPatch, listed: object, open_ad: str, closed_ad: str
+    monkeypatch: pytest.MonkeyPatch, listed: object, open_ad: str, closed_ad: str, host: str
 ) -> None:
     calls = _serve(monkeypatch, lambda _u: {"jobs": [{"id": listed, "title": "x"}]})
     assert board_lists.closed_on_board(open_ad) is False
     assert board_lists.closed_on_board(closed_ad) is True
     assert len(calls) == 1  # one list call per board, not one per ad
+    assert host in calls[0]
 
 
 @pytest.mark.parametrize(

@@ -18,8 +18,6 @@ from ajoa_kit import refresh
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from ajoa_kit.models import ScoredItem
-
 
 def _no_board(_ad_id: str) -> bool | None:
     return None
@@ -73,8 +71,8 @@ def test_refresh_lane_flags_stale_keeps_rows(tmp_path: Path) -> None:
     )
     corpus = {"c": {"id": "c", "last_seen": "2026-06-20"}}
 
-    def probe(ad: ScoredItem) -> int | None:
-        return {"https://x/a": 200, "https://x/b": 404}.get(ad.url)  # c/d -> None
+    def probe(url: str) -> int | None:
+        return {"https://x/a": 200, "https://x/b": 404}.get(url)  # c/d -> None
 
     rep = refresh.refresh_lane(
         "ml",
@@ -109,8 +107,8 @@ def test_refresh_lane_flags_stale_keeps_rows(tmp_path: Path) -> None:
 def test_refresh_lane_delete_drops_stale(tmp_path: Path) -> None:
     _bucket(tmp_path, [{"id": "a", "url": "https://x/a"}, {"id": "b", "url": "https://x/b"}])
 
-    def probe(ad: ScoredItem) -> int | None:
-        return {"https://x/a": 200, "https://x/b": 410}.get(ad.url)
+    def probe(url: str) -> int | None:
+        return {"https://x/a": 200, "https://x/b": 410}.get(url)
 
     refresh.refresh_lane(
         "ml", tmp_path, {}, "2026-06-30", probe, _no_board, "2026-06-30", delete=True, dry_run=False
@@ -123,7 +121,7 @@ def test_refresh_lane_dry_run_leaves_files_untouched(tmp_path: Path) -> None:
     d = _bucket(tmp_path, [{"id": "b", "url": "https://x/b"}])
     before = (d / "shortlist.json").read_text()
 
-    def probe(_ad: ScoredItem) -> int | None:
+    def probe(_url: str) -> int | None:
         return 404
 
     rep = refresh.refresh_lane(
@@ -138,7 +136,7 @@ def test_refresh_lane_fails_loud_on_wrong_typed_row(tmp_path: Path) -> None:
     # surfaces loudly instead of silently rendering through.
     _bucket(tmp_path, [{"id": "x", "url": "https://x/x", "score": "high"}])
 
-    def probe(_ad: ScoredItem) -> int | None:
+    def probe(_url: str) -> int | None:
         return 200
 
     with pytest.raises(ValidationError):
@@ -178,17 +176,19 @@ def test_refresh_records_whether_the_source_confirms_each_stale_entry(tmp_path: 
             {"id": "url-gone-delisted", "url": "https://x/5"},
             {"id": "unknown-delisted", "url": "https://x/6"},
             {"id": "unknown-live", "url": "https://x/7"},
+            {"id": "absent-cut-id", "url": "https://x/8"},
         ],
     )
     corpus = {
         i: {"id": i, "last_seen": "2026-06-20"}
         for i in ("listed-delisted", "absent-delisted", "url-gone-delisted", "unknown-delisted")
     }
+    corpus["absent-live"] = {"id": "absent-live", "last_seen": "2026-06-30"}
     probed: list[str] = []
 
-    def probe(ad: ScoredItem) -> int | None:
-        probed.append(ad.id)
-        return 410 if ad.id == "url-gone-delisted" else 200
+    def probe(url: str) -> int | None:
+        probed.append(url[-1])
+        return 410 if url == "https://x/5" else 200
 
     def closed_on_board(ad_id: str) -> bool | None:
         return {"listed": False, "absent": True}.get(ad_id.split("-")[0])
@@ -213,9 +213,10 @@ def test_refresh_records_whether_the_source_confirms_each_stale_entry(tmp_path: 
         "url-gone-delisted": (True, True),
         "unknown-delisted": (True, None),
         "unknown-live": (False, None),  # inconclusive never expires an entry
+        "absent-cut-id": (False, None),  # an id ingest never saw may be mangled: no proof
     }
     # A board answer settles the ad; only ads without one are fetched.
-    assert probed == ["url-gone-delisted", "unknown-delisted", "unknown-live"]
+    assert probed == ["5", "6", "7", "8"]
     assert rep["closed"] == 3
     assert rep["still_open"] == ["listed-delisted"]
     line = refresh._report_line("ml", rep, "flagged")

@@ -126,8 +126,8 @@ bucket.
 
 `stale` alone doesn't prove that an ad is closed, because a delisted ad only missed the latest pull.
 Before you retire an application pack, look at `closed_at_source` (#562): `true` means the source
-confirms it is closed, `false` means the source still lists it, `null` means there is no proof either
-way. The report counts all three and names the stale ads that are still open. `--delete` removes
+confirms it is closed, `false` means the board list still has it (Greenhouse and Ashby only), `null` means there is no proof
+either way, for example because the ad's page still answers. The report counts all three and names the stale ads that are still open. `--delete` removes
 every stale row, including those.
 
 ## Try the example (no fetch)

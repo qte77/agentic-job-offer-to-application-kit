@@ -149,30 +149,31 @@ def test_the_probe_does_not_follow_redirects(monkeypatch: pytest.MonkeyPatch) ->
     assert seen["follow_redirects"] is False
 
 
-FEED_AD = "https://jobs.example/jobs/Acme-AI-Engineer"
+AD = "https://jobs.example/jobs/Acme-AI-Engineer"
 
 
 @pytest.mark.parametrize(
     ("target", "status"),
     [
-        ("/jobs/Python/all", 404),  # category listing: not a parent path of the ad
-        ("https://jobs.example/", 404),
-        ("https://jobs.example/de/jobs/Acme-AI-Engineer", 301),  # same ad, language prefix
-        ("https://jobs.example/jobs/acme-ai-engineer-2", 301),  # same ad, canonical slug
-        ("/login?next=/jobs/Acme-AI-Engineer", 301),  # a login wall proves nothing
+        ("/jobs/Python/all", 404),  # category listing beside the ad: not a parent path of it
+        ("https://jobs.example/jobs/Python/all/", 404),
+        ("https://jobs.example/jobs/acme-senior-ai-engineer", 301),  # renamed slug
+        ("https://jobs.example/de/jobs/Acme-AI-Engineer", 301),  # language prefix
+        ("/login", 301),  # a login, consent or maintenance page proves nothing
+        ("/maintenance", 301),
         ("https://other.example/jobs/Python/all", 301),  # another host proves nothing (#499)
     ],
 )
-def test_a_feed_ad_that_redirects_away_from_itself_is_gone(
+def test_only_a_listing_beside_the_ad_proves_it_closed(
     monkeypatch: pytest.MonkeyPatch, target: str, status: int
 ) -> None:
     monkeypatch.setattr(slug_probe, "polite_fetch", lambda *_a, **_k: _Redirect(301, target))
-    assert slug_probe.fetch_status(FEED_AD, feed_ad=True) == status
+    assert slug_probe.fetch_status(AD) == status
 
 
-def test_the_feed_ad_rule_is_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
-    # verify_sources probes the feeds themselves; a moved feed must not count as gone.
+def test_a_malformed_redirect_target_keeps_the_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    # One broken Location header must not end the whole refresh.
     monkeypatch.setattr(
-        slug_probe, "polite_fetch", lambda *_a, **_k: _Redirect(301, "/jobs/Python/all")
+        slug_probe, "polite_fetch", lambda *_a, **_k: _Redirect(302, "http://[oops/next")
     )
-    assert slug_probe.fetch_status(FEED_AD) == 301
+    assert slug_probe.fetch_status(AD) == 302

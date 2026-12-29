@@ -66,26 +66,40 @@ def classify(corpus_delisted: bool, status: int | None) -> bool:
     return corpus_delisted or status in GONE_STATUSES
 
 
+def closed_at_source(
+    ad: ScoredItem,
+    in_corpus: bool,
+    probe: Callable[[str], int | None],
+    on_board: Callable[[str], bool | None],
+) -> bool | None:
+    """Ask the ad's own source: True = closed, False = still listed, ``None`` = no proof (#562).
+
+    The ad page is only probed when the board list can't answer. An id that ingest never saw may be
+    mangled, so its absence from the board proves nothing.
+    """
+    closed = on_board(ad.id)
+    if closed is False or (closed and in_corpus):
+        return closed
+    return True if classify(corpus_delisted=False, status=probe(ad.url)) else None
+
+
 def mark(
     items: list[ScoredItem],
     corpus_by_id: dict[str, dict],
     latest_pull: str,
-    probe: Callable[[ScoredItem], int | None],
+    probe: Callable[[str], int | None],
     on_board: Callable[[str], bool | None],
     today: str,
 ) -> tuple[list[ScoredItem], int]:
     """Annotate each entry with ``stale``, ``last_checked`` and ``closed_at_source``.
 
-    Returns (items, stale count). ``on_board`` answers from the board's list; the ad page is only
-    probed when it can't. A delisted entry stays stale even if its source still lists it.
+    Returns (items, stale count). A delisted entry stays stale even if its source still lists it.
     """
     n_stale = 0
     for it in items:
         delisted = is_delisted(corpus_by_id.get(it.id), latest_pull)
-        closed = on_board(it.id)
-        status = probe(it) if closed is None else None
-        stale = classify(delisted, status) or closed is True
-        it.closed_at_source = True if status in GONE_STATUSES else closed
+        it.closed_at_source = closed_at_source(it, it.id in corpus_by_id, probe, on_board)
+        stale = delisted or it.closed_at_source is True
         it.stale = stale
         it.last_checked = today
         if stale:
@@ -98,7 +112,7 @@ def refresh_lane(
     results_dir: Path,
     corpus_by_id: dict[str, dict],
     latest_pull: str,
-    probe: Callable[[ScoredItem], int | None],
+    probe: Callable[[str], int | None],
     on_board: Callable[[str], bool | None],
     today: str,
     *,
@@ -122,11 +136,6 @@ def refresh_lane(
         "still_open": [it.id for it in items if it.stale and it.closed_at_source is False],
         "missing": False,
     }
-
-
-def _probe(ad: ScoredItem) -> int | None:
-    """Probe the ad's own page; an RSS row's id is ``<source>:<ad URL>`` (``from_rss``)."""
-    return fetch_status(ad.url, feed_ad=ad.id.partition(":")[2].startswith("http"))
 
 
 def _lane_dirs(results_dir: Path) -> Iterable[str]:
@@ -186,7 +195,7 @@ def main(
             results,
             corpus_by_id,
             latest_pull,
-            _probe,
+            fetch_status,
             closed_on_board,
             today,
             delete=delete,
