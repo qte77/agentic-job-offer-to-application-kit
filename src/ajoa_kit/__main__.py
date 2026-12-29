@@ -222,7 +222,7 @@ def _freelance(_args: argparse.Namespace) -> None:
 
 
 def _discover_slugs(args: argparse.Namespace) -> None:
-    """Discover new first-party ATS slugs from startups.gallery into results/emerging-slugs.json."""
+    """List first-party ATS slugs from startups.gallery in results/emerging-slugs.json."""
     from ajoa_kit.models import SgFilters
     from ajoa_kit.startups_gallery import main as run
 
@@ -563,8 +563,9 @@ def main() -> None:
     dsg = sub.add_parser(
         "discover-slugs",
         help=(
-            "Render a filtered startups.gallery jobs page and emit new first-party ATS slugs into "
-            "results/emerging-slugs.json (local, for human review). Requires polyfetch env."
+            "Render a filtered startups.gallery jobs page and list its first-party ATS slugs in "
+            "results/emerging-slugs.json (local, for human review; not compared with your seed). "
+            "Requires polyfetch env."
         ),
     )
     dsg.add_argument(

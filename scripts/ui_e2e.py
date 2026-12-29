@@ -272,6 +272,56 @@ def _check_trends(page, tag: str, fails: list[str]) -> None:
         fails.append(f"[{tag}] hiring geo-by-field chart not sized")
 
 
+def _open_trends(browser, url: str, bodies: dict[str, str | None]):
+    """Open the trends tab with the listed series files replaced (None = 404), by URL suffix."""
+    page = browser.new_page()
+
+    def answer(route) -> None:
+        body = next(b for suffix, b in bodies.items() if route.request.url.endswith(suffix))
+        if body is None:
+            route.fulfill(status=404)
+        else:
+            route.fulfill(body=body, headers={"Access-Control-Allow-Origin": "*"})
+
+    for suffix in bodies:
+        page.route(f"**{suffix}", answer)
+    page.goto(url, wait_until="domcontentloaded", timeout=30000)
+    page.wait_for_timeout(1500)
+    page.click("#tab-trends")
+    page.wait_for_timeout(500)
+    return page
+
+
+def _check_sources(browser, url: str, fails: list[str]) -> None:
+    """Counts and totals come from one source; a series too old to draw shows the synthetic set."""
+    # The deploy copy lacks the totals. The `data` branch holds both: rust in 10 of 40 new ads.
+    counts = json.dumps({"week": "2026-W30", "counts": {"rust": 10}})
+    totals = json.dumps({"week": "2026-W30", "counts": {GEO_KEYS[0]: 40}})
+    page = _open_trends(
+        browser,
+        url,
+        {
+            "/public/data/hiring-weekly.ndjson": None,
+            "/data/public-data/trends.ndjson": counts,
+            "/data/public-data/hiring-weekly.ndjson": totals,
+        },
+    )
+    chart = _chart(page, "trends-line")
+    if chart != {"labels": ["2026-W30"], "lines": [["rust", [25]]]}:
+        fails.append(f"[local] a share mixes two data sources: {chart}")
+    page.close()
+
+    old = _ndjson("week", ["2026-W25", "2026-W26"], ["rust"])
+    files = ("trends.ndjson", "hiring-weekly.ndjson")
+    page = _open_trends(
+        browser, url, {f"/{d}/{f}": old for d in ("public/data", "public-data") for f in files}
+    )
+    if not _visible(page, "#trends-synthetic"):
+        fails.append("[local] only old buckets: the synthetic-data notice stays hidden")
+    _check_chart_data(page, "week", "local, only old buckets", fails)
+    page.close()
+
+
 def _check_companies(page, local: bool, fails: list[str]) -> None:
     """Local: Companies tab visible + date + sortable. Remote: hidden by design."""
     hidden = page.eval_on_selector("#tab-companies", "el => el.hidden")
@@ -387,6 +437,8 @@ def check_target(p, url: str, local: bool) -> list[str]:
     page.wait_for_timeout(2000)
     drive_interactions(page, local, fails)
     ctx.close()
+    if local:
+        _check_sources(browser, url, fails)
 
     ctx2 = browser.new_context()
     ctx2.on("response", on_response)
