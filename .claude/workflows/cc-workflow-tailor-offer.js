@@ -24,7 +24,7 @@
 // (now under .claude/workflows/, it can also be invoked by name: Workflow({ name: 'tailor-offer' }).)
 // ⚠️ TOKEN USAGE: LLM subagents (Match → Tailor → [Critique] → Prefill) per offer — measured ≈300–600k tokens per offer with critique (~420k avg, 2026-07); tailor only offers you actually intend to pursue.
 //
-// Persist the returned pack with `ajoa-kit persist-offer` — see CONTRIBUTING.md §Commands
+// Persist the returned pack with `ajoa-kit persist-offer --offer <offerId>` — see CONTRIBUTING.md §Commands
 // (writes results/offers/<slug>/{match,cv,cover-letter,gap-report,prefill-pack}.md — human reviews + submits).
 //
 // SCOPE: pre-fill + human submit only, NO auto-apply (verified safe in research.md §Delivery, #8).
