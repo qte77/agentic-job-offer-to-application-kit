@@ -135,6 +135,12 @@ def test_a_feed_moved_to_another_host_is_not_reported_gone(
     assert slug_probe.fetch_status("https://blog.example.org/news/feed.xml") == 301
 
 
+def test_a_feed_moved_to_an_all_path_is_not_reported_gone(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A one-segment path has no category beside it, so ".../all" is just the feed's new address.
+    monkeypatch.setattr(slug_probe, "polite_fetch", lambda *_a, **_k: _Redirect(301, "/feeds/all"))
+    assert slug_probe.fetch_status("https://blog.example.org/rss") == 301
+
+
 def test_the_probe_does_not_follow_redirects(monkeypatch: pytest.MonkeyPatch) -> None:
     # polyfetch follows redirects by default since 2026-12-15; a followed bounce to the listing
     # answers 200, so every rule above would silently stop firing (#562).

@@ -41,7 +41,8 @@ def _bounces_to_listing(url: str, location: str) -> bool:
     src_path, dst_path = source.path.rstrip("/"), target.path.rstrip("/")
     if dst_path == src_path:
         return False
-    beside = dst_path.startswith(src_path.rpartition("/")[0] + "/")
+    parent = src_path.rpartition("/")[0]  # empty for a one-segment path such as a feed's "/rss"
+    beside = bool(parent) and dst_path.startswith(parent + "/")
     return src_path.startswith(dst_path + "/") or (beside and dst_path.endswith("/all"))
 
 

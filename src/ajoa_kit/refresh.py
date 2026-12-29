@@ -6,8 +6,8 @@ go stale. ``refresh`` re-checks every entry two ways and marks the dead ones:
   - **corpus-delisted** — the #164 ``results/corpus.json`` no longer saw it in the latest pull
     (``last_seen`` frozen below the newest pull date), and
   - **the ad's own source** (#562) — a Greenhouse or Ashby board no longer lists it
-    (:mod:`ajoa_kit.board_lists`); without such a list, a direct read-only GET of the ad returns a
-    definitively-gone status (404/410) or redirects to a listing.
+    (:mod:`ajoa_kit.board_lists`; only for ids in ``corpus.json``); without such an answer, a direct
+    read-only GET of the ad returns a definitively-gone status (404/410) or redirects to a listing.
 
 ``closed_at_source`` records the second answer on every entry, because a delisted entry only missed
 the latest pull: ``true`` = closed, ``false`` = still listed there, ``null`` = no proof.

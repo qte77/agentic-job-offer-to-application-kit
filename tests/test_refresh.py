@@ -215,7 +215,7 @@ def test_refresh_records_whether_the_source_confirms_each_stale_entry(tmp_path: 
         "unknown-live": (False, None),  # inconclusive never expires an entry
         "absent-cut-id": (False, None),  # an id ingest never saw may be mangled: no proof
     }
-    # A board answer settles the ad; only ads without one are fetched.
+    # A board answer settles the ad; only ads without a usable one are fetched.
     assert probed == ["5", "6", "7", "8"]
     assert rep["closed"] == 3
     assert rep["still_open"] == ["listed-delisted"]
