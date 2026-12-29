@@ -203,6 +203,40 @@ def test_nothing_is_published_when_the_data_branch_cannot_be_read(clone: Path) -
         "?tel=+4179" + "1234567",
         "+41\u00a079\u00a0" + "123\u00a045\u00a067",
         REAL_MAIL.replace(AT, "%40"),
+        "0049 170 " + "1234567",
+        "079 123 " + "45 67",
+        "0151" + "12345678",
+        "(415) 555-" + "0100",
+        # a leading zero, in groups or without gaps
+        "079" + "0000000",
+        "079/000" + " 00 00",
+        "079.000" + ".00.00",
+        "079-000" + "-00-00",
+        "079'000" + "'00'00",
+        "01 23 45 " + "67 89",
+        "020 7946 " + "0000",
+        # an area code in brackets
+        "(044) 000 " + "00 00",
+        "(0121) 000 " + "0000",
+        "(22) 000 " + "00 00",
+        # no zero and no bracket, but a word for phone before it
+        "Tel. 612 34 " + "56 78",
+        "phone: 21 234 " + "5678",
+        "Tel\u00e9fono: 912 " + "345 678",
+        "mobile_number = '512 " + "345 678'",
+        '"home_phone": "415' + '5550100"',
+        "Handy Nr. 32 12 " + "34 56",
+        "06 1234" + "5678",
+        "06-1234" + "5678",
+        "030 / 123 4" + "5 67",
+        "0171 - 123" + "4567",
+        "(415) 555" + "0100",
+        "415/555-" + "0100",
+        "1-800-555-" + "0100",
+        "0151 " + "123 456 78",
+        "0176 " + "12 34 56 78",
+        "0151 / " + "12 34 56 78",
+        "Tel: 34-10-" + "1234",
     ],
 )
 def test_contact_data_is_found(text: str) -> None:
@@ -223,6 +257,28 @@ def test_contact_data_is_found(text: str) -> None:
         "icon@2x.png chart.js@latest.tgz",
         "+1 2026-12-27 06:00, +3 (2026-12-27)",
         "Co-authored-by: github-actions <github-actions@github.com>, action@github.com",
+        "Co-authored-by: github-actions <github-actions@github.com>",
+        "uses: actions/checkout@v7.0.1",
+        "https://user:password@db.internal/x and root@localhost.localdomain and a@b.test",
+        "logo@2x.avif",
+        "+12 2026-12-27 10:00",
+        "2026-12-27T10:00:00+01:00",
+        "see plans 013/014/015 and minutes 05/15/25/35/45",
+        "0123456789",
+        "BITMAP: 0110011001,01100110011",
+        "phone: 192.168.1.10",
+        "mobile 29-12-2026",
+        "mobile 2026.12.29",
+        "class=cell-12345678",
+        "00 00 01 00 00 00",
+        "00000000: 01 02 03 04 05 06",
+        "00 25 50 75 100",
+        "from 01.02.2026 to 03.04.2026, 01.02.2026 10:30",
+        "0.0123456789 and v0.10.20.30",
+        "601 123 456 rows",
+        "mobile 2026-12-29, mobile 29.12.2026, mobile: 320/375/414",
+        "https://host.test/on-your-phone/123456789",
+        "microphone 1234567, automobile 1234567",
     ],
 )
 def test_placeholders_and_plain_numbers_pass(text: str) -> None:
@@ -318,6 +374,15 @@ def test_file_names_and_vendored_files_do_not_count(history: Path) -> None:
     (history / f"getty{AT}tty1.service").write_text("a")
     (history / "vendor").mkdir()
     (history / "vendor/a.txt").write_text(REAL_MAIL)
+    _commit_all(history)
+    assert contact.scan_commits("HEAD~1..HEAD", history) == []
+    assert contact.scan_files(history) == []
+
+
+def test_fonts_are_not_read(history: Path) -> None:
+    for name in ("a.ttf", "sub/b.woff2"):
+        (history / name).parent.mkdir(exist_ok=True)
+        (history / name).write_text(REAL_MAIL)
     _commit_all(history)
     assert contact.scan_commits("HEAD~1..HEAD", history) == []
     assert contact.scan_files(history) == []

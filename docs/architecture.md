@@ -188,8 +188,9 @@ daily `ingest-daily` cron); the orphan `data` branch; gh-pages (the dashboard).
   text), and a local push needs `TRENDS_LOCAL=1`.
 - `scripts/check_contact_data.py` fails CI on an email address or phone number in a tracked file, or
   in the author, committer, message or added lines of new commits. It runs after the push, so run
-  `python3 scripts/check_contact_data.py origin/main..HEAD` first. It covers common German, Swiss and US
-  phone formats, and cannot recognise names or CV text. It skips `*.lock` files, `vendor/` folders, UTF-16
+  `python3 scripts/check_contact_data.py origin/main..HEAD` first. It finds numbers with a country
+  code, common European and US formats, and other numbers only after a word such as "phone"; it cannot
+  recognise names or CV text. It skips `*.lock` and font files, `vendor/` folders, UTF-16
   text, text added while resolving a merge in a file git treats as binary and, in the scan of current
   files, any file with a NUL byte.
 - **No automated submission** — the pipeline ends at a human-reviewed prefill pack; there is no
