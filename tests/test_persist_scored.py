@@ -50,6 +50,7 @@ def _run(
     *,
     merge: bool = False,
     batches: list[list[dict]] | None = None,
+    batch_set_id: str = "set-1",
 ) -> Path:
     """Persist ``result``; ``batches`` are the screened records (default: one per result item)."""
     results = tmp_path / "results"
@@ -64,6 +65,8 @@ def _run(
         stale.unlink()
     for i, recs in enumerate(batches):
         (out / f"batch-{i:03d}.json").write_text(json.dumps(recs))
+    manifest = {"total_jobs": 1, "batch_size": 40, "batch_count": len(batches)}
+    (out / "manifest.json").write_text(json.dumps({**manifest, "batch_set_id": batch_set_id}))
     src = tmp_path / "result.json"
     src.write_text(json.dumps(result))
     persist_scored.main(src=src, merge=merge)
@@ -362,7 +365,7 @@ def test_merge_removes_rows_the_rescreen_dropped(
     # re-screen; it goes, as a fresh screen would drop it. Rows outside the screened batches stay.
     first = [_item("a", "ml", 5), _item("b", "ml", 4), _item("z", "ml", 4)]
     _run(tmp_path, monkeypatch, {"relevant": first})
-    rescreen = {"relevant": [_item("a", "ml", 4)], "screenedBatches": [0]}
+    rescreen = {"relevant": [_item("a", "ml", 4)], "screenedBatches": [0], "batchSetId": "set-1"}
     results = _run(
         tmp_path, monkeypatch, rescreen, merge=True, batches=[[_record("a"), _record("b")]]
     )
@@ -382,7 +385,7 @@ def test_merge_removes_nothing_from_batches_the_result_did_not_screen(
     results = _run(
         tmp_path,
         monkeypatch,
-        {"relevant": [_item("a", "ml", 4)], "screenedBatches": [0]},
+        {"relevant": [_item("a", "ml", 4)], "screenedBatches": [0], "batchSetId": "set-1"},
         merge=True,
         batches=batches,
     )
@@ -403,6 +406,7 @@ def test_merge_removes_nothing_when_a_row_went_unmatched(
     rescreen = {
         "relevant": [_item("a", "ml", 4), _item("b??", "ml", 4, title="garbled")],
         "screenedBatches": [0],
+        "batchSetId": "set-1",
     }
     results = _run(
         tmp_path, monkeypatch, rescreen, merge=True, batches=[[_record("a"), _record("b")]]
@@ -420,6 +424,7 @@ def test_merge_removes_nothing_when_a_row_was_malformed(
     rescreen = {
         "relevant": [_item("a", "ml", 4), _item("b", "ml", "high")],
         "screenedBatches": [0],
+        "batchSetId": "set-1",
     }
     results = _run(
         tmp_path, monkeypatch, rescreen, merge=True, batches=[[_record("a"), _record("b")]]
@@ -433,9 +438,25 @@ def test_merge_removes_nothing_when_the_batches_were_rechunked(
     # The result screened batch 0 = [a, b]; a later chunk moved b out and c in. A kept row now sits
     # outside the listed batch, so the indices no longer name what was read: remove nothing.
     _run(tmp_path, monkeypatch, {"relevant": [_item("b", "ml", 5), _item("c", "ml", 4)]})
-    rescreen = {"relevant": [_item("b", "ml", 4)], "screenedBatches": [0]}
+    rescreen = {"relevant": [_item("b", "ml", 4)], "screenedBatches": [0], "batchSetId": "set-1"}
     results = _run(
         tmp_path, monkeypatch, rescreen, merge=True, batches=[[_record("c")], [_record("b")]]
     )
     assert _scored_ids(results) == {"b", "c"}
     assert "re-chunked since the screen" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("screened_set", [{"batchSetId": "set-0"}, {}])
+def test_merge_removes_nothing_when_the_result_is_not_from_this_batch_set(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    screened_set: dict,
+) -> None:
+    # #344: batch 0 of an older set was screened and kept nothing. After a re-chunk, batch 0 holds
+    # a stored offer that screen never read; no kept row can reveal it, only the set id does.
+    _run(tmp_path, monkeypatch, {"relevant": [_item("a", "ml", 5)]})
+    stale = {"relevant": [], "screenedBatches": [0], **screened_set}
+    results = _run(tmp_path, monkeypatch, stale, merge=True, batches=[[_record("a")]])
+    assert _scored_ids(results) == {"a"}
+    assert "none removed" in capsys.readouterr().out

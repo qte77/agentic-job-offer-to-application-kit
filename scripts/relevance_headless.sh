@@ -23,12 +23,20 @@ MIN_FREE_MB="${MIN_FREE_MB:-1500}"
 mkdir -p "$OUT"
 
 N=$(python3 -I -c "import json, sys; print(json.load(open(sys.argv[1]))['batch_count'])" "$RESULTS/batches/manifest.json")
+SET=$(python3 -I -c "import json, sys; print(json.load(open(sys.argv[1])).get('batch_set_id', ''))" "$RESULTS/batches/manifest.json")
 if [[ -z "${RANGES:-}" ]]; then
   # A full run starts a fresh sessions file (an older one would mix in another chunk's batches);
   # a RANGES gap re-run appends to the current one.
   [[ -f "$OUT/sessions.txt" ]] && mv "$OUT/sessions.txt" "$OUT/sessions.$(date -u +%Y%m%dT%H%M%SZ).txt"
   SIZE=$(((N + SLICES - 1) / SLICES))
   RANGES=$(for ((s = 0; s * SIZE < N; s++)); do printf '%s:%s ' $((s * SIZE)) "$SIZE"; done)
+fi
+# The first line names the batch set. A gap re-run after a re-chunk would mix two sets (#344).
+if [[ ! -f "$OUT/sessions.txt" ]]; then
+  echo "# batch set $SET" > "$OUT/sessions.txt"
+elif [[ -n "$SET" ]] && ! grep -qxF "# batch set $SET" "$OUT/sessions.txt"; then
+  echo "$(date -u +%FT%TZ) ABORT: the batches were re-chunked since the first run; start a full run (no RANGES)"
+  exit 1
 fi
 # The workflow's runtime inputs: lanes always; location/tenure are inert when unconfigured.
 uv run --quiet ajoa-kit lanes --json > "$OUT/lanes.json"

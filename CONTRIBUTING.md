@@ -38,8 +38,8 @@ POLYFETCH_DIR=../polyfetch-scrape make ingest         # -> results/jobs-raw.json
 #   scripts/ingest.sh --merge  also folds the pull into results/corpus.json (the daily-cron corpus)
 make chunk                                            # -> results/batches/ + manifest.json
 # With AJOA_RESULTS_DIR set, `results/` below means that dir; also pass it to both workflows as `resultsDir`.
-# relevance (Workflow tool) — batchCount = results/batches/manifest.json .batch_count:
-#   Workflow({ scriptPath: ".claude/workflows/cc-workflow-relevance.js", args: { rootDir: ".", batchCount: <N> } })
+# relevance (Workflow tool) — batchCount / batchSetId = .batch_count / .batch_set_id in results/batches/manifest.json:
+#   Workflow({ scriptPath: ".claude/workflows/cc-workflow-relevance.js", args: { rootDir: ".", batchCount: <N>, batchSetId: "<id>" } })
 make persist FILE=<workflow-output.json>              # -> results/<lane>/shortlist.*
 # or headless: detached `claude -p` slices (SLICES / RANGES / MAX_AGENTS / MIN_FREE_MB), then
 # collect them from their workflow journals + persist --merge (#342):

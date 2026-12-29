@@ -10,12 +10,14 @@ reads ~batch_size JDs and judges lane-fit in a single context. Re-run after re-i
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
 from typing import TYPE_CHECKING
 
 from ajoa_kit.defaults import DESC_CAP
+from ajoa_kit.models import BatchManifest
 from ajoa_kit.settings import AppSettings
 
 if TYPE_CHECKING:
@@ -201,15 +203,22 @@ def main(batch: int = DEFAULT_BATCH, *, new: bool = False, decision_gate: bool =
         stale.unlink()
 
     n = 0
+    digest = hashlib.sha256()
     for i in range(0, len(jobs), batch):
-        (out / f"batch-{i // batch:03d}.json").write_text(
-            json.dumps([_capped(rec) for rec in jobs[i : i + batch]], ensure_ascii=False, indent=2),
+        text = json.dumps(
+            [_capped(rec) for rec in jobs[i : i + batch]], ensure_ascii=False, indent=2
         )
+        (out / f"batch-{i // batch:03d}.json").write_text(text)
+        digest.update(text.encode())
         n += 1
 
-    (out / "manifest.json").write_text(
-        json.dumps({"total_jobs": len(jobs), "batch_size": batch, "batch_count": n}, indent=2),
+    manifest = BatchManifest(
+        total_jobs=len(jobs),
+        batch_size=batch,
+        batch_count=n,
+        batch_set_id=digest.hexdigest()[:12],
     )
+    (out / "manifest.json").write_text(manifest.model_dump_json(indent=2))
     print(f"wrote {n} batches of <= {batch} JDs -> {out}/  (manifest.json)")
 
 

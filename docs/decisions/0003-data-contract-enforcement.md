@@ -25,7 +25,7 @@ typed contracts only at a few spots. A map of the current surfaces:
 - `record()` (`ingest.py`) → `jobs-raw.json` — the canonical JD shape is a plain dict and
   `base.update(kw)` accepts anything. Highest-volume boundary; every downstream stage depends on it.
 - `jobs-raw.json` read by `chunk` / `trend_snapshot`; `results/batches/manifest.json` (hand-built;
-  `batchCount` passed by hand).
+  `batchCount` passed by hand; since resolved — `models.BatchManifest`, #344).
 - The relevance result entering Python (`persist_scored.load_result` / `write_shortlists`) — the JS
   `RESULT` guarantee is **lost the moment the file is read back** in Python (largely resolved — items
   are typed `ScoredItem` parse-on-read through persist + merge/refresh, #271; a `ScoredResult`

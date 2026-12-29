@@ -79,6 +79,7 @@ def test_offline_pipeline_chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     # chunk: the manifest batch_count is the contract the relevance workflow fans out on.
     chunk.main(batch=40)
     manifest = json.loads((results / "batches" / "manifest.json").read_text())
+    assert manifest.pop("batch_set_id")  # the relevance result carries it back (#344)
     assert manifest == {"total_jobs": 2, "batch_size": 40, "batch_count": 1}
     batch = json.loads((results / "batches" / "batch-000.json").read_text())
     assert [j["id"] for j in batch] == ["ashby:acme-ai:101", "greenhouse:globex:7"]

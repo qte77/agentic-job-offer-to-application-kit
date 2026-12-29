@@ -20,7 +20,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from ajoa_kit.atomic import write_text_atomic
 from ajoa_kit.ingest import load_lanes
-from ajoa_kit.models import ScoredItem, ScreenedJd
+from ajoa_kit.models import BatchManifest, ScoredItem, ScreenedJd
 
 # The deliberate ingest-era duplicate collapsed here (#249 slice C): the lightweight
 # normalize module removed the original reason to duplicate (avoiding ingest's heavy import).
@@ -82,6 +82,12 @@ def load_batches(results_dir: Path) -> dict[int, list[ScreenedJd]]:
     }
 
 
+def load_manifest(results_dir: Path) -> BatchManifest:
+    """Parse the manifest ``chunk`` wrote beside the batch files."""
+    path = results_dir / "batches" / "manifest.json"
+    return BatchManifest.model_validate_json(path.read_text())
+
+
 def match_batches(
     rel: list[ScoredItem], records: list[ScreenedJd]
 ) -> tuple[list[ScoredItem], list[ScoredItem]]:
@@ -113,7 +119,11 @@ def match_batches(
 
 
 def _dropped_ids(
-    data: dict, batches: dict[int, list[ScreenedJd]], rel: list[ScoredItem], lost: int
+    data: dict,
+    batches: dict[int, list[ScreenedJd]],
+    rel: list[ScoredItem],
+    lost: int,
+    batch_set_id: str,
 ) -> tuple[set[str], str]:
     """Ids the re-screen read but did not keep (#515), or none plus the reason removal is skipped.
 
@@ -122,9 +132,13 @@ def _dropped_ids(
     to an id (unmatched or malformed); such a row's real id would look dropped, so any lost row
     skips removal for the run. So does a kept row outside the listed batches: the batch files then
     no longer hold what was screened (re-chunked since), and the indices point at other records.
+    A screen that kept nothing has no such row, so the result must also carry the ``batchSetId`` of
+    the current batch files (#344).
     """
     if "screenedBatches" not in data:
         return set(), "no screenedBatches in the result, none removed"
+    if not batch_set_id or data.get("batchSetId") != batch_set_id:
+        return set(), "result not marked as from the current batch set, none removed"
     if lost:
         return set(), f"{lost} unmatched or malformed rows, none removed"
     screened = TypeAdapter(list[int]).validate_python(data["screenedBatches"])
@@ -325,7 +339,8 @@ def main(src: Path | None = None, *, merge: bool = False) -> None:
     _normalize(rel, pull_date(results))
     valid = {lane.key for lane in load_lanes(settings.config_dir)}
     unlaned, invalid = _route_lanes(rel, valid)
-    gone, skipped = _dropped_ids(data, batches, rel, len(unmatched) + dropped)
+    set_id = load_manifest(results).batch_set_id
+    gone, skipped = _dropped_ids(data, batches, rel, len(unmatched) + dropped, set_id)
     scored = results / "jobs-scored.json"
     merged, removal = _merge_scored(scored, rel, gone, skipped) if merge else (rel, "")
     data["relevant"] = [m.model_dump() for m in merged]
