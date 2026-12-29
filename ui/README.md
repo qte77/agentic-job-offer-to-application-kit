@@ -39,7 +39,8 @@ uv run python -m http.server 8000 --directory ui   # or: make preview
 
 **Real trends** live on the repo's `data` branch (never in `ui/`). `gh-pages.yaml` bundles them into
 the published site at deploy time so the live charts load them **same-origin** (no fragile
-cross-origin runtime fetch). The nightly run refreshes them; see
+cross-origin runtime fetch). If that copy lacks a file or has nothing to draw, the page takes both
+series of a chart pair from the `data` branch, never one from each. The nightly run refreshes them; see
 [CONTRIBUTING.md §Trends data branch](../CONTRIBUTING.md#trends-data-branch).
 
 `make preview` serves a **throwaway copy** of `ui/` with the real trends injected into it (mirroring
@@ -72,7 +73,7 @@ set the branch segment in that URL (there is no separate `?branch=` switch — t
 | `src/app.js` | Orchestrator (sole `<script type="module">` entry): loads demo/real data, owns UI state (range/lane labels), wires listeners + WAI-ARIA tabs; composes the sibling modules below |
 | `src/dom-utils.js` | Shared helpers: `esc`/`safeUrl`/`cssVar`, the `sanitizeHtml` allowlist (the one sanctioned markdown→HTML path), score classing |
 | `src/shortlist.js` | Shortlist render + filters (text · **Tailored only**) + `pack` badge on rows carrying a `cv` + expandable rows (tailored CV + cover letter), copy-to-clipboard packs, vendored-`marked` loader, local real-shortlist fetch |
-| `src/trends.js` | Chart.js line chart of each keyword's share of new ads (`toShares`: count ÷ the hiring series' total for that bucket) with the time-frame window and the first bucket drawn (`FIRST_BUCKET`), same-origin→data-branch trends loading, theme-flip invalidation (owns the chart instance) |
+| `src/trends.js` | Chart.js line chart of each keyword's share of new ads (`toShares`: count ÷ the hiring series' total for that bucket) with the time-frame window and the first bucket drawn (`FIRST_BUCKET`), the ordered data sources (`dataSources`: same-origin, then the `data` branch), theme-flip invalidation (owns the chart instance) |
 | `src/theme.js` | `auto`/`light`/`dark` cycle toggle → `data-theme` on `<html>` (+ anti-flash) |
 | `public/data/demo.json` | Synthetic demo data — shortlist (Tab A, 8 rows with a tailor pack + 4 deliberately without, so the `pack` badge and the "Tailored only" filter are demonstrable) + fallback trends and hiring totals as `{week,counts}[]` records (Tab B) |
 | *(real trends)* | Not in `ui/` — fetched at runtime from the repo's `data` branch (`public-data/trends.ndjson`); refreshed by the nightly run |

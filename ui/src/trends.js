@@ -108,32 +108,24 @@ export async function fetchTrends(url) {
   }
 }
 
-// Load the real aggregate trends, preferring a SAME-ORIGIN copy bundled into the Pages deploy by
-// gh-pages.yaml. That avoids the cross-origin request to raw.githubusercontent that some networks /
-// extensions block (a CORS failure that otherwise drops the dashboard silently to synthetic data).
-// Falls back to the `data` branch over raw.githubusercontent (freshest; the local-dev / fork path),
-// then to null so the caller uses the synthetic set. An explicit `?base=` is honored first.
-// Load one publishable NDJSON series by filename, preferring the SAME-ORIGIN deploy copy, then the
-// `data` branch over raw.githubusercontent (honoring an explicit `?base=`), then null. Shared by the
-// keyword loader below and hiring.js's publishable geo-by-field loader — one place owns the fallback
-// order so `?base=` behaves identically for both.
-export async function loadSeries(file) {
-  const sameOrigin = `public/data/${file}`;
-  const dataBranch = `${DATA_BASE_URL}/public-data/${file}`;
-  const order = new URLSearchParams(location.search).has("base")
+// Where the published series can come from, in order. The SAME-ORIGIN copy that gh-pages.yaml bundles
+// into the Pages deploy goes first: it avoids the cross-origin request to raw.githubusercontent that
+// some networks / extensions block (a CORS failure that otherwise drops the dashboard silently to
+// synthetic data). Then the `data` branch over raw.githubusercontent (freshest; the local-dev / fork
+// path). An explicit `?base=` is honored first. The caller loads all series of one chart pair from ONE
+// source: a share must not divide one collection's counts by another's totals (#582).
+export function dataSources() {
+  const sameOrigin = "public/data";
+  const dataBranch = `${DATA_BASE_URL}/public-data`;
+  return new URLSearchParams(location.search).has("base")
     ? [dataBranch, sameOrigin]
     : [sameOrigin, dataBranch];
-  for (const url of order) {
-    const records = await fetchTrends(url);
-    if (records) return records;
-  }
-  return null;
 }
 
 // `{records, gran}`: the gran travels with the records, so the two cannot drift apart.
-export async function loadRealTrends(gran = "week") {
+export async function loadRealTrends(source, gran = "week") {
   const g = GRANULARITIES[gran] ?? GRANULARITIES.week;
-  const records = await loadSeries(g.file);
+  const records = await fetchTrends(`${source}/${g.file}`);
   return records ? { records, gran: g } : null;
 }
 

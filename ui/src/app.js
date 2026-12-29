@@ -13,12 +13,14 @@ import {
   renderShortlist,
 } from "./shortlist.js";
 import {
+  dataSources,
   GRANULARITIES,
   invalidateTrends,
   loadRealTrends,
   renderTrends,
   toShares,
   trendsPainted,
+  windowRecords,
 } from "./trends.js";
 import { loadRealCompanies, renderCompanies } from "./companies.js";
 import {
@@ -41,12 +43,20 @@ let hiringData = null; // publishable geo-by-field {records, gran} — Market-tr
 let localHiringData = null; // local per-company {records, gran} — Companies tab, preview-only
 
 // A keyword share needs both series of one granularity: the keyword counts and the hiring series,
-// which holds the total. Returns null on any miss, so the current view stays as it is.
+// which holds the total. Both come from one source. A source with nothing to draw (a missing file, or
+// only buckets before FIRST_BUCKET) is skipped. Returns null when no source is left, so the current
+// view stays as it is.
 async function loadMarket(gran) {
-  const [trends, hiring] = await Promise.all([loadRealTrends(gran), loadRealHiring(gran)]);
-  if (!trends || !hiring) return null;
-  const shares = toShares(trends, hiring);
-  return shares.records.length ? { shares, hiring } : null;
+  for (const source of dataSources()) {
+    const [trends, hiring] = await Promise.all([
+      loadRealTrends(source, gran),
+      loadRealHiring(source, gran),
+    ]);
+    if (!trends || !hiring) continue;
+    const shares = toShares(trends, hiring);
+    if (windowRecords(shares, "all").length) return { shares, hiring };
+  }
+  return null;
 }
 
 // ── Tabs (WAI-ARIA tabs pattern: roving tabindex + arrow keys) ──
