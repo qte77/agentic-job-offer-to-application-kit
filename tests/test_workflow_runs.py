@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from ajoa_kit import __main__ as cli
 from ajoa_kit import workflow_runs
 
 if TYPE_CHECKING:
@@ -97,3 +98,57 @@ def test_sessions_file_with_a_non_uuid_line_fails_loud(tmp_path: Path) -> None:
     bad.write_text("not-a-session\n")
     with pytest.raises(ValueError, match="session UUID"):
         workflow_runs.main(bad, out=tmp_path / "o.json", projects=tmp_path, batch_count=1)
+
+
+def _run_record(projects: Path, run_id: str, offer: str, start: int, **over: object) -> Path:
+    """Write one finished tailor run record, the file ``persist-offer --offer`` looks up."""
+    record = {
+        "runId": run_id,
+        "workflowName": "tailor-offer",
+        "status": "completed",
+        "startTime": start,
+        "args": {"offerId": offer, "lane": "ml"},
+        "result": {"offer_id": offer, "match": run_id},
+        **over,
+    }
+    path = projects / f"session-{run_id}" / "workflows" / f"{run_id}.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(record))
+    return path
+
+
+def test_offer_run_is_the_newest_tailor_run_of_that_offer(tmp_path: Path) -> None:
+    # File order is the reverse of run order, so picking by name or by any newest run fails.
+    newest = _run_record(tmp_path, "wf_a", "x:1", 20)
+    _run_record(tmp_path, "wf_b", "x:1", 10)
+    _run_record(tmp_path, "wf_c", "x:2", 30)
+    _run_record(tmp_path, "wf_d", "x:1", 40, workflowName="relevance")
+    _run_record(tmp_path, "wf_e", "x:1", 50, args=None)
+    assert workflow_runs.find_offer_run("x:1", tmp_path) == newest
+
+
+def test_offer_run_that_did_not_finish_fails_instead_of_using_an_older_one(tmp_path: Path) -> None:
+    _run_record(tmp_path, "wf_old", "x:1", 10)
+    _run_record(tmp_path, "wf_new", "x:1", 20, status="killed", result=None)
+    with pytest.raises(ValueError, match=r"wf_new.*killed"):
+        workflow_runs.find_offer_run("x:1", tmp_path)
+
+
+def test_offer_without_a_run_fails_loud(tmp_path: Path) -> None:
+    _run_record(tmp_path, "wf_a", "x:2", 10)
+    with pytest.raises(FileNotFoundError, match=r"x:1.*FILE"):
+        workflow_runs.find_offer_run("x:1", tmp_path)
+
+
+def test_persist_offer_cli_writes_the_pack_from_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pack = {k: f"# {k}" for k in ("match", "cv", "cover_letter", "gap_report", "prefill_pack")}
+    _run_record(tmp_path, "wf_a", "x:1", 10, result={**pack, "slug": "x:1", "offer_id": "x:1"})
+    monkeypatch.setenv("AJOA_RESULTS_DIR", str(tmp_path / "results"))
+    monkeypatch.setattr(workflow_runs, "default_projects_dir", lambda: tmp_path)
+    argv = ["ajoa-kit", "persist-offer", "--offer", "x:1", "--slug", "one"]
+    monkeypatch.setattr("sys.argv", argv)
+    cli.main()
+    assert (tmp_path / "results" / "offers" / "one" / "cv.md").is_file()
+    assert "wf_a" in capsys.readouterr().out  # names the run it read

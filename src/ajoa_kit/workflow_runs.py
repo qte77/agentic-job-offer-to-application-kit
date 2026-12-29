@@ -1,4 +1,4 @@
-"""Collect headless relevance runs from their Claude Code workflow journals (#342).
+"""Read workflow results from the files Claude Code leaves behind (#342).
 
 ``scripts/relevance_headless.sh`` runs ``cc-workflow-relevance.js`` as detached ``claude -p``
 slices, each started with ``--session-id <uuid>`` and that id written to a sessions file BEFORE
@@ -12,6 +12,9 @@ The journal is the one source that survives every outcome: a completed run, a ru
 there. The script's own return value is a plain concatenation of the per-batch ``relevant`` arrays,
 so nothing is lost by reading batches instead. The journal format is not in the public docs
 (observed with Claude Code 2.1.316); entries are parsed into models so a format change fails loud.
+
+A finished run also leaves ``<session>/workflows/<runId>.json``, a record with the script's
+arguments and full return value. ``persist-offer --offer <id>`` finds a tailor run there.
 
 Run::
 
@@ -44,6 +47,18 @@ class JournalEntry(BaseModel):
     result: dict | None = None
 
 
+class RunRecord(BaseModel):
+    """One finished workflow run (undocumented format, observed with Claude Code 2.1.358)."""
+
+    model_config = ConfigDict(extra="ignore")
+    runId: str  # noqa: N815 -- Claude Code's field names
+    workflowName: str  # noqa: N815
+    status: str
+    startTime: int  # noqa: N815
+    args: object = None
+    result: object = None
+
+
 class Collected(BaseModel):
     """Every JD the collected runs kept (one row per id) and the batch numbers that finished."""
 
@@ -59,6 +74,30 @@ def cwd_slug(cwd: str | Path) -> str:
 def default_projects_dir(cwd: Path | None = None) -> Path:
     """``~/.claude/projects/<cwd-slug>`` for ``cwd`` (default: the current directory)."""
     return Path.home() / ".claude" / "projects" / cwd_slug((cwd or Path.cwd()).resolve())
+
+
+def find_offer_run(offer_id: str, projects: Path | None = None) -> Path:
+    """Return the record file of the newest tailor run for ``offer_id``.
+
+    Fails loud when there is none, or when the newest one has no result: an older pack is never
+    used silently in its place.
+    """
+    projects = projects or default_projects_dir()
+    runs = [
+        (run.startTime, path, run)
+        for path in projects.glob("*/workflows/*.json")
+        if (run := RunRecord.model_validate_json(path.read_text())).workflowName == "tailor-offer"
+        and isinstance(run.args, dict)
+        and run.args.get("offerId") == offer_id
+    ]
+    if not runs:
+        msg = f"no tailor run for {offer_id} under {projects}; pass the saved result as FILE"
+        raise FileNotFoundError(msg)
+    _, path, run = max(runs, key=lambda r: r[0])
+    if run.status != "completed" or not isinstance(run.result, dict):
+        msg = f"the newest tailor run for {offer_id} ({run.runId}) has no result: {run.status}"
+        raise ValueError(msg)
+    return path
 
 
 def read_sessions(path: Path) -> list[str]:

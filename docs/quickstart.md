@@ -46,7 +46,8 @@ Broad no-auth aggregators are ToS-tiered in [ADR-0002](decisions/0002-source-tos
 
 Then run the pipeline — Stage 1 builds your evidence library **once**; Stages 2–3 run per search. The
 `Workflow({…})` blocks run inside a Claude Code session, and **you save each Workflow's returned JSON
-to the file the next `make` / `ajoa-kit` step reads** (that hand-off is manual):
+to the file the next `make` / `ajoa-kit` step reads**. Stage 3 needs no saving: `persist-offer --offer`
+reads the run itself.
 
 ```text
 # Stage 1 (once) — save the returned object to results/evidence-library.json:
@@ -71,7 +72,7 @@ uv run ajoa-kit pack-plan --min-score 5 --json       # -> results/pack-plan.json
 # Stage 3 (per offer) — pick an offer id from a shortlist, then tailor -> persist-offer -> ats-check:
 Workflow({ scriptPath: ".claude/workflows/cc-workflow-tailor-offer.js",
            args: { rootDir: ".", lane: "engineering", offerId: "<id>" } })
-uv run ajoa-kit persist-offer <tailor-output.json>   # -> results/offers/<slug>/*.md
+uv run ajoa-kit persist-offer --offer "<id>"         # -> results/offers/<slug>/*.md
 uv run ajoa-kit ats-check results/offers/<slug>/cv.md
 ```
 

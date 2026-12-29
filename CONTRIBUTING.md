@@ -48,7 +48,8 @@ make relevance_collect                                # stops with a RANGES="...
 uv run ajoa-kit pack-plan --min-score 5 --json        # -> results/pack-plan.json (missing-pack work list, ADR-0005)
 # tailor one shortlisted offer (Workflow tool); add `critique: true` for the draft→critique→revise pass (#272):
 #   Workflow({ scriptPath: ".claude/workflows/cc-workflow-tailor-offer.js", args: { rootDir: ".", lane: "engineering", offerId: "<id>" } })
-uv run ajoa-kit persist-offer <workflow-output.json>  # -> results/offers/<slug>/*.md + result.json
+uv run ajoa-kit persist-offer --offer "<id>"          # newest tailor run of that offer -> results/offers/<slug>/*.md + result.json
+uv run ajoa-kit persist-offer <workflow-output.json>  # the same from a saved result file
 uv run ajoa-kit persist-offer results/offers/<slug>/result.json --slug <slug>  # re-render a hand-edited pack
 uv run ajoa-kit ats-check results/offers/<slug>/cv.md # ATS parse-safety gate
 uv run ajoa-kit render-pdf results/offers/<slug>/cv.md # optional -> cv.pdf (needs: uv sync --extra pdf)
@@ -86,7 +87,7 @@ ingest/chunk/persist ones). Most take a positional path or no args; the flags:
 | `chunk` | `--batch-size N` (default 40) · `--new` — batch only the latest-pull `corpus.json` delta (offers new or changed this pull) for an incremental re-screen (#226/#235) · `--decision-gate` — skip JDs the Jev decision model scores below 0.25 before batching; a failed call keeps the JD; skips listed in `results/decision-prefilter/skipped.jsonl` (needs `TYPESAFE_API_KEY`) |
 | `collect-relevance` | `SESSIONS` — the slices' session-id file `scripts/relevance_headless.sh` writes · `--out FILE` — the combined `{"relevant": [...], "screenedBatches": [...]}` for `persist --merge` · reads each session's workflow journal under `~/.claude/projects/<cwd-slug>/`; exits 1 with a `RANGES="..."` re-run line when batches are missing (#342) |
 | `persist` | `FILE` — the relevance workflow result · `--merge` — union into the existing shortlists / `jobs-scored.json` by id instead of overwriting (#226) |
-| `persist-offer` | `FILE` — the tailor workflow result · `--slug <slug>` · writes a `jd-truncation-check.md` review aid when the source JD sat at the ingest description cap (#347) |
+| `persist-offer` | `FILE` — the tailor workflow result, or `--offer ID` — read the newest tailor run of that offer from Claude Code's run records (run it from the directory the session was started in; one of the two is required, #342) · `--slug <slug>` · writes a `jd-truncation-check.md` review aid when the source JD sat at the ingest description cap (#347) |
 | `pack-plan` | writes `results/pack-plan.json`, the shortlist rows the policy selects that have no pack yet · `--min-score N` · `--max-packs N` (0 = unlimited) · `--lanes L1,L2` · `--json` — print the list · `--dry-run` — don't write the file |
 | `drift-check` | — reports packs whose rendered files no longer match their `result.json` (#366) |
 | `evidence-diff` | `OLD` `[NEW]` — evidence-library fields a rebuild added, removed or changed; `NEW` defaults to the live library (#414) |
