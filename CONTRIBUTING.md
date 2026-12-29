@@ -128,6 +128,9 @@ Per-adapter endpoint URLs live in `src/ajoa_kit/sources.py`; sources are ToS-tie
 | `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` | *(unset)* | token (Workers AI scope) and account id for `decision-prefilter --backend clef` (Cloudflare Clef-flash); keep them in `.env` |
 | `.env` file | *(none)* | optional dotenv (`AppSettings.env_file`, `src/ajoa_kit/settings.py`) that sets any `AJOA_*` override above; git-ignored — keep private paths out of the repo |
 
+The issue-triage workflow reads two repo secrets, set in the GitHub repo settings and not in `.env`:
+`CF_WORKERS_AI_TOKEN` (key for the model endpoint) and `LLM_BASE_URL` (its address).
+
 ## Opening a PR
 
 1. Branch off `main` — one topic branch per slice (`feat/…`, `docs/…`, `ci/…`).
