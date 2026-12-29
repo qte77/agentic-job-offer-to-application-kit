@@ -25,9 +25,10 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from ajoa_kit.models import ScoredItem  # noqa: TC001 -- pydantic resolves field types at runtime
 from ajoa_kit.persist_scored import parse_relevant
@@ -58,6 +59,20 @@ class RunRecord(BaseModel):
     args: object = None
     result: object = None
 
+    @field_validator("args")
+    @classmethod
+    def _decode_args(cls, v: object) -> object:
+        """Decode args passed as a JSON string; any other string is some other workflow's own."""
+        try:
+            return json.loads(v) if isinstance(v, str) else v
+        except json.JSONDecodeError:
+            return v
+
+    @property
+    def started(self) -> str:
+        """The start time, readable (the record holds milliseconds)."""
+        return f"{datetime.fromtimestamp(self.startTime / 1000, UTC):%Y-%m-%d %H:%M} UTC"
+
 
 class Collected(BaseModel):
     """Every JD the collected runs kept (one row per id) and the batch numbers that finished."""
@@ -76,11 +91,11 @@ def default_projects_dir(cwd: Path | None = None) -> Path:
     return Path.home() / ".claude" / "projects" / cwd_slug((cwd or Path.cwd()).resolve())
 
 
-def find_offer_run(offer_id: str, projects: Path | None = None) -> Path:
-    """Return the record file of the newest tailor run for ``offer_id``.
+def find_offer_run(offer_id: str, projects: Path | None = None) -> tuple[Path, RunRecord]:
+    """Return the newest recorded tailor run for ``offer_id`` and its file.
 
-    Fails loud when there is none, or when the newest one has no result: an older pack is never
-    used silently in its place.
+    Fails loud when there is none, or when the newest one has no result. A run that is still going
+    may have no record yet, so the caller shows when the run it got was started.
     """
     projects = projects or default_projects_dir()
     runs = [
@@ -97,7 +112,7 @@ def find_offer_run(offer_id: str, projects: Path | None = None) -> Path:
     if run.status != "completed" or not isinstance(run.result, dict):
         msg = f"the newest tailor run for {offer_id} ({run.runId}) has no result: {run.status}"
         raise ValueError(msg)
-    return path
+    return path, run
 
 
 def read_sessions(path: Path) -> list[str]:

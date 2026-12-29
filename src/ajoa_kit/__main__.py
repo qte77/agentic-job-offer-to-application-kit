@@ -70,9 +70,9 @@ def _persist_offer(args: argparse.Namespace) -> None:
     from ajoa_kit.persist_offer import main as run
     from ajoa_kit.workflow_runs import find_offer_run
 
-    if args.offer:
-        src = find_offer_run(args.offer)
-        print(f"reading tailor run {src}")
+    if args.offer is not None:
+        src, record = find_offer_run(args.offer)
+        print(f"reading tailor run started {record.started}: {src}")
     else:
         src = Path(args.file)
     run(src=src, slug=args.slug)
