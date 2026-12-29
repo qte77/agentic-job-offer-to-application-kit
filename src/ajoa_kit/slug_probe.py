@@ -25,17 +25,25 @@ def _bounces_to_listing(url: str, location: str) -> bool:
 
     Some ATS boards answer a closed posting with a 302 to the board root, e.g. Greenhouse's
     ``/<board>?error=true``, instead of a 404. That is the posting's parent path (or an explicit
-    ``error=true`` bounce). A redirect to the same or another posting path (http to https,
-    trailing slash, canonical id) is not. Neither is a redirect to another host or to a non-http(s)
-    target (#499): only the posting's own host can serve its listing, so both checks need it.
+    ``error=true`` bounce), or a category listing beside it, ``/jobs/<Category>/all`` for
+    ``/jobs/<ad>`` as swissdevjobs does (#562). A redirect to the same or another posting path
+    (http to https, trailing slash, canonical id) is not. Neither is a redirect to another host or
+    to a non-http(s) target (#499): only the posting's own host can serve its listing.
     """
-    source, target = urlsplit(url), urlsplit(urljoin(url, location))
+    try:
+        source, target = urlsplit(url), urlsplit(urljoin(url, location))
+    except ValueError:  # malformed Location
+        return False
     if target.scheme not in ("http", "https") or target.hostname != source.hostname:
         return False
     if "true" in parse_qs(target.query).get("error", []):
         return True
     src_path, dst_path = source.path.rstrip("/"), target.path.rstrip("/")
-    return dst_path != src_path and src_path.startswith(dst_path + "/")
+    if dst_path == src_path:
+        return False
+    parent = src_path.rpartition("/")[0]  # empty for a one-segment path such as a feed's "/rss"
+    beside = bool(parent) and dst_path.startswith(parent + "/")
+    return src_path.startswith(dst_path + "/") or (beside and dst_path.endswith("/all"))
 
 
 def fetch_status(url: str) -> int | None:
@@ -46,17 +54,18 @@ def fetch_status(url: str) -> int | None:
     5xx or timeout) — treated as *not dead*, so a flaky network never expires a live entry.
     polyfetch raises some terminal 4xx (404/410 ``GoneError``, 401/403 ``AuthRequired``) as typed
     errors carrying ``.status``; that status is the answer, so it is returned, not swallowed.
+    A redirect to a listing (:func:`_bounces_to_listing`) counts as 404.
     """
     if not url.lower().startswith(("http://", "https://")):  # sec: no file:/javascript:/… schemes
         return None
     try:
-        resp = polite_fetch(url, timeout=PROBE_TIMEOUT)
+        # polyfetch follows redirects by default; the rules below need the 3xx and its Location.
+        resp = polite_fetch(url, timeout=PROBE_TIMEOUT, follow_redirects=False)
     except Exception as exc:  # unreachable, blocked or robots-disallowed is inconclusive
         status = getattr(exc, "status", None)
         return status if isinstance(status, int) and 400 <= status < 500 else None
-    # The default httpx tier does not follow redirects; it returns the 3xx with its Location.
     if resp.redirect_to and _bounces_to_listing(url, resp.redirect_to):
-        return 404  # a closed posting that redirects to the board listing is gone (#488)
+        return 404  # a closed posting that redirects to a listing is gone (#488, #562)
     return resp.status
 
 

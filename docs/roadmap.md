@@ -55,7 +55,7 @@
 - Shortlist liveness (#214): `ajoa-kit refresh [--lane <name>] [--delete] [--dry-run]` reconciles each
   `results/<lane>/shortlist.json` against the corpus `delisted` state + a read-only URL re-probe,
   flagging dead offers `stale` (dashboard-hidden) or removing them; an inconclusive probe never expires
-  a live entry.
+  a live entry. `closed_at_source` records whether the ad's own source confirms it is closed (#562).
 - Incremental new-offer delta-screen (#226): `ajoa-kit chunk --new` batches only the latest-pull corpus
   delta (offers whose `first_seen == max(last_seen)`) and `ajoa-kit persist --merge` unions the scored
   delta by `id` into the existing per-lane shortlists + `jobs-scored.json` (a re-scored offer wins)
@@ -233,7 +233,6 @@ Released with the next version; the details are in the `changelog.d/` fragments.
 
 - Tailor half of the workflow-to-persist hand-off (#342) and the stale-batch guard (#344); the
   earlier shared design was superseded for the relevance half (#476).
-- `refresh`: confirm at the source that an ad is closed (#562).
 
 ## Later — hardening & reach
 

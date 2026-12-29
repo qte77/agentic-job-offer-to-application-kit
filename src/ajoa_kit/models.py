@@ -160,7 +160,7 @@ class ScoredItem(BaseModel):
 
     # extra="allow" keeps unknown workflow fields through model_dump(), so persist's re-write of
     # jobs-scored.json round-trips any field the relevance schema grows beyond the 12 below (#197).
-    # The first 10 are the relevance RESULT schema; `stale`/`last_checked` come from refresh (#214).
+    # The first 10 are the relevance RESULT schema; refresh adds the last three (#214, #562).
     model_config = ConfigDict(extra="allow")
 
     id: str = ""
@@ -181,6 +181,9 @@ class ScoredItem(BaseModel):
     # survives a persist round-trip and the dashboard can hide stale rows.
     stale: bool = False
     last_checked: str = ""
+    # What the ad's own source said at that check (#562): True = closed, False = still listed,
+    # None = no proof. A stale row that is not True only missed the latest pull.
+    closed_at_source: bool | None = None
     # Provenance (#346): the ingest pull this row was scored against, so a stale screen is visible.
     scored_against: str = ""
 

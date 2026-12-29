@@ -133,3 +133,53 @@ def test_a_feed_moved_to_another_host_is_not_reported_gone(
         slug_probe, "polite_fetch", lambda *_a, **_k: _Redirect(301, "https://cdn.example.net/")
     )
     assert slug_probe.fetch_status("https://blog.example.org/news/feed.xml") == 301
+
+
+def test_a_feed_moved_to_an_all_path_is_not_reported_gone(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A one-segment path has no category beside it, so ".../all" is just the feed's new address.
+    monkeypatch.setattr(slug_probe, "polite_fetch", lambda *_a, **_k: _Redirect(301, "/feeds/all"))
+    assert slug_probe.fetch_status("https://blog.example.org/rss") == 301
+
+
+def test_the_probe_does_not_follow_redirects(monkeypatch: pytest.MonkeyPatch) -> None:
+    # polyfetch follows redirects by default since 2026-12-15; a followed bounce to the listing
+    # answers 200, so every rule above would silently stop firing (#562).
+    seen: dict[str, object] = {}
+
+    def fetch(_url: str, **kw: object) -> _Redirect:
+        seen.update(kw)
+        return _Redirect(200, None)
+
+    monkeypatch.setattr(slug_probe, "polite_fetch", fetch)
+    slug_probe.fetch_status(POSTING)
+    assert seen["follow_redirects"] is False
+
+
+AD = "https://jobs.example/jobs/Acme-AI-Engineer"
+
+
+@pytest.mark.parametrize(
+    ("target", "status"),
+    [
+        ("/jobs/Python/all", 404),  # category listing beside the ad: not a parent path of it
+        ("https://jobs.example/jobs/Python/all/", 404),
+        ("https://jobs.example/jobs/acme-senior-ai-engineer", 301),  # renamed slug
+        ("https://jobs.example/de/jobs/Acme-AI-Engineer", 301),  # language prefix
+        ("/login", 301),  # a login, consent or maintenance page proves nothing
+        ("/maintenance", 301),
+        ("https://other.example/jobs/Python/all", 301),  # another host proves nothing (#499)
+    ],
+)
+def test_only_a_listing_beside_the_ad_proves_it_closed(
+    monkeypatch: pytest.MonkeyPatch, target: str, status: int
+) -> None:
+    monkeypatch.setattr(slug_probe, "polite_fetch", lambda *_a, **_k: _Redirect(301, target))
+    assert slug_probe.fetch_status(AD) == status
+
+
+def test_a_malformed_redirect_target_keeps_the_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    # One broken Location header must not end the whole refresh.
+    monkeypatch.setattr(
+        slug_probe, "polite_fetch", lambda *_a, **_k: _Redirect(302, "http://[oops/next")
+    )
+    assert slug_probe.fetch_status(AD) == 302

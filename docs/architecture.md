@@ -121,7 +121,7 @@ built).
 | Trends day | `models.DayCounts` | **pydantic** (write-side) | trend-snapshot → dashboard (#187) | `public-data/trends-daily.ndjson` |
 | Trends month | `models.MonthCounts` | **pydantic** (write-side) | trend-snapshot → dashboard (#188) | `public-data/trends-monthly.ndjson` |
 | Batches + manifest | `chunk.main` | dict — untyped | chunk → relevance | `results/batches/*.json` |
-| Shortlist | relevance.js schema / `persist_scored` / `refresh` | JSON-Schema (JS) → **pydantic** `ScoredItem` parse-on-read (persist + merge/refresh re-reads) + `stale`/`last_checked` (#214) + `deadline`/`deal_breaker` (#271) | relevance → persist → refresh → dashboard | `results/LANE/shortlist.json` / `.md` |
+| Shortlist | relevance.js schema / `persist_scored` / `refresh` | JSON-Schema (JS) → **pydantic** `ScoredItem` parse-on-read (persist + merge/refresh re-reads) + `stale`/`last_checked` (#214) + `closed_at_source` (#562) + `deadline`/`deal_breaker` (#271) | relevance → persist → refresh → dashboard | `results/LANE/shortlist.json` / `.md` |
 | Workflow journal | Claude Code (undocumented format) / `workflow_runs` | JSONL → **pydantic** `JournalEntry`, rows via `parse_relevant` (parse-on-read) | headless relevance → `collect-relevance` → persist (#342) | `~/.claude/projects/<cwd-slug>/<session>/subagents/workflows/*/journal.jsonl` |
 | Offer pack | tailor.js schema / `persist_offer` | JSON-Schema (JS) → dict (Py) | tailor → persist | `results/offers/SLUG/*.md` |
 | `must_haves` | tailor.js / `coverage.py` | JSON-Schema (JS) → dict (Py) | tailor → coverage | `coverage-report.md` |
@@ -346,7 +346,7 @@ public branch (ADR-0001 PII). Revisit if dormancy becomes a real risk.
   read-only + local-only (ADR-0004 Phase 2); `ajoa-kit freelance` → private freelancermap searches with
   their own corpus and trend in `results/freelance/` (off by default, never published, ADR-0002 exception);
   the reusable `run-with-keywords` workflow (#79); `ajoa-kit refresh` shortlist liveness sweep
-  (#214 — corpus-delisted + URL re-probe, flag-`stale`-or-`--delete`); `ajoa-kit open-offers`
+  (#214, #562 — corpus-delisted + the ad's own source, flag-`stale`-or-`--delete`); `ajoa-kit open-offers`
   (#417, plan 012) — tier 1 of a planned browser-assist arc: opens each selected shortlist offer's
   URL in the human's own browser via stdlib `webbrowser.open` (no automation on the target site,
   deliberately not `render_session`, which is headless-only); the two further tiers (locate/

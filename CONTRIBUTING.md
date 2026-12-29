@@ -90,7 +90,7 @@ ingest/chunk/persist ones). Most take a positional path or no args; the flags:
 | `pack-plan` | writes `results/pack-plan.json`, the shortlist rows the policy selects that have no pack yet · `--min-score N` · `--max-packs N` (0 = unlimited) · `--lanes L1,L2` · `--json` — print the list · `--dry-run` — don't write the file |
 | `drift-check` | — reports packs whose rendered files no longer match their `result.json` (#366) |
 | `evidence-diff` | `OLD` `[NEW]` — evidence-library fields a rebuild added, removed or changed; `NEW` defaults to the live library (#414) |
-| `refresh` | reconcile shortlists vs the corpus `delisted` state + a read-only URL re-probe · `--lane <name>` (default: all buckets) · `--delete` (remove vs flag `stale`) · `--dry-run` · runs via the [venv-borrow](#polyfetch-venv-borrow) (the re-probe imports `polyfetch_scrape`) |
+| `refresh` | reconcile shortlists vs the corpus `delisted` state + each ad's own source (board list or a read-only URL re-probe), recorded as `closed_at_source` · `--lane <name>` (default: all buckets) · `--delete` (remove vs flag `stale`) · `--dry-run` · runs via the [venv-borrow](#polyfetch-venv-borrow) (the re-probe imports `polyfetch_scrape`) |
 | `verify-sources` | re-probe every `config/default-seed.json` `feeds`/`ats` source (read-only, no auth), stamp `_date_verified` on the live ones, report the rest for manual triage · `--dry-run` (#217) · runs via the [venv-borrow](#polyfetch-venv-borrow) |
 | `ats-check` | `FILE` — a CV markdown file |
 | `render-pdf` | `FILE` — a tailored markdown file · `--out <path>` (default `<file>.pdf`) — optional Markdown→PDF export; needs the `[pdf]` extra (`uv sync --extra pdf`) |

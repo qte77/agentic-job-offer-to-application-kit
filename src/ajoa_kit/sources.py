@@ -73,11 +73,16 @@ AGGREGATOR_ENDPOINTS: dict[str, str] = {
 }
 
 
+# One call returns every open ad on a board; ``board_lists`` reads the same lists (#562).
+GREENHOUSE_JOBS = "https://boards-api.greenhouse.io/v1/boards/{slug}/jobs"
+ASHBY_JOBS = "https://api.ashbyhq.com/posting-api/job-board/{slug}"
+
+
 # --- adapters (each yields normalized records) ----------------------------------------
 def from_greenhouse(c: dict[str, str]) -> Iterable[dict[str, Any]]:
     """Yield normalized records from a Greenhouse board."""
     slug = c["slug"]
-    data, backend = get_json(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true")
+    data, backend = get_json(GREENHOUSE_JOBS.format(slug=slug) + "?content=true")
     for j in data.get("jobs", []):
         dept = ", ".join(d.get("name", "") for d in j.get("departments", []))
         yield record(
@@ -101,8 +106,7 @@ def from_greenhouse(c: dict[str, str]) -> Iterable[dict[str, Any]]:
 def from_ashby(c: dict[str, str]) -> Iterable[dict[str, Any]]:
     """Yield normalized records from an Ashby board."""
     slug = c["slug"]
-    url = f"https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true"
-    data, backend = get_json(url)
+    data, backend = get_json(ASHBY_JOBS.format(slug=slug) + "?includeCompensation=true")
     for j in data.get("jobs", []):
         dept = " / ".join(x for x in [j.get("department"), j.get("team")] if x)
         yield record(
