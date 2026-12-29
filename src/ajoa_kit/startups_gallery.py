@@ -2,7 +2,7 @@
 
 startups.gallery is a broad startup-jobs index (Framer, HTML-only, no API) whose cards link straight
 to each company's own ATS (Ashby/Greenhouse/Lever). It is used as a DISCOVERY source: parse the
-apply links, recover the underlying ``(ats, slug)``, and hand NEW slugs to the first-party ATS
+apply links, recover the underlying ``(ats, slug)``, and hand the slugs to the first-party ATS
 ingest -- clean JDs and natural dedup -- rather than scraping the aggregator's coarse cards as
 terminal JDs.
 
@@ -136,10 +136,11 @@ def fetch_jobs(filters: SgFilters) -> list[SgJob]:
 
 
 def main(filters: SgFilters | None = None) -> None:
-    """Render a filtered startups.gallery page -> new ATS slugs in ``results/emerging-slugs.json``.
+    """Render a filtered startups.gallery page -> its ATS slugs in ``results/emerging-slugs.json``.
 
-    The parsed cards + the distinct ATS refs (new first-party ingest targets) are written under
-    ``results/`` (git-ignored business data), for human review before any seed change. Network path.
+    The parsed cards + the distinct ATS refs (possible first-party ingest targets, not compared with
+    the seed) are written under ``results/`` (git-ignored business data), for human review before any
+    seed change. Network path.
     """
     import json
 

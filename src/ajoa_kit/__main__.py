@@ -222,7 +222,7 @@ def _freelance(_args: argparse.Namespace) -> None:
 
 
 def _discover_slugs(args: argparse.Namespace) -> None:
-    """Discover new first-party ATS slugs from startups.gallery into results/emerging-slugs.json."""
+    """List first-party ATS slugs from startups.gallery in results/emerging-slugs.json."""
     from ajoa_kit.models import SgFilters
     from ajoa_kit.startups_gallery import main as run
 
