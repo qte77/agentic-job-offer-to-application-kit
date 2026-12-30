@@ -116,6 +116,7 @@ def match_batches(
     Screen agents mangle ids and urls, so the record, not the agent, supplies id, url, company
     and title. A row whose id matches no record falls back to an exact (company, title) match,
     taken only when exactly one record has that pair and no other row already holds it by id.
+    A record is stored once: of two rows about it, the last one counts.
     """
     by_id = {r.id: r for r in records}
     claims = Counter(j.id for j in rel)
@@ -123,7 +124,7 @@ def match_batches(
     for r in records:
         by_name.setdefault((r.company, r.title), []).append(r)
     claimed = {j.id for j in rel if j.id in by_id}
-    matched: list[ScoredItem] = []
+    matched: dict[str, ScoredItem] = {}
     unmatched: list[ScoredItem] = []
     for j in rel:
         rec = by_id.get(j.id)
@@ -134,8 +135,8 @@ def match_batches(
             continue
         claimed.add(rec.id)
         j.id, j.url, j.company, j.title = rec.id, rec.url, rec.company, rec.title
-        matched.append(j)
-    return matched, unmatched
+        matched[rec.id] = j
+    return list(matched.values()), unmatched
 
 
 def _dropped_ids(

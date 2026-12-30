@@ -392,9 +392,11 @@ def test_a_journal_cut_off_in_its_last_line_loses_only_that_batch(
     journal.write_bytes(whole.encode() + '{"type":"resü'.encode()[:-1])  # inside a character
     assert _persist_from_runs(monkeypatch) == 1
     assert _stored(results) == {"a": 5}
-    journal.write_text('{"type":"resu\n' + whole)  # damage elsewhere is not a cut-off: fail loud
-    with pytest.raises(ValueError, match="validation error"):
-        workflow_runs.persist_runs()
+    # Damage elsewhere is not a cut-off: fail loud.
+    for damaged in (b'{"type":"resu\n', b'{"type":"\xc3"}\n'):
+        journal.write_bytes(damaged + whole.encode())
+        with pytest.raises(ValueError, match="validation error"):
+            workflow_runs.persist_runs()
 
 
 def test_persisting_the_same_screen_again_keeps_what_refresh_found(
@@ -465,9 +467,12 @@ def test_an_ad_listed_twice_under_its_own_id_and_name_is_not_lost(
     _name_roles(results)
     _store(results, monkeypatch)
     twice = {**_row("a", 3), "title": "Role a", "company": "Acme"}
-    _screen(tmp_path / "projects", "wf_2", 20, [("batch-000", "result", [twice, twice])])
+    rows = [{**twice, "best_lane": "other"}, twice]
+    _screen(tmp_path / "projects", "wf_2", 20, [("batch-000", "result", rows)])
     assert _persist_from_runs(monkeypatch) == 0
     assert _stored(results) == {"a": 3, "b": 5, "c": 5}
+    lanes = [json.loads(p.read_text()) for p in results.glob("*/shortlist.json")]
+    assert sorted(it["id"] for lane in lanes for it in lane) == ["a", "b", "c"]
 
 
 @pytest.mark.parametrize(
