@@ -29,12 +29,12 @@ import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from ajoa_kit.persist_scored import load_manifest, parse_relevant, persist_result
 from ajoa_kit.settings import AppSettings
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ajoa_kit.models import BatchManifest
