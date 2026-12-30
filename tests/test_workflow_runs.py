@@ -389,7 +389,7 @@ def test_a_journal_cut_off_in_its_last_line_loses_only_that_batch(
     _screen(tmp_path / "projects", "wf_1", 10, [("batch-000", "result", [_row("a", 5)])])
     journal = next((tmp_path / "projects").glob("*/subagents/workflows/wf_1/journal.jsonl"))
     whole = journal.read_text()
-    journal.write_text(whole + '{"type":"resu')
+    journal.write_bytes(whole.encode() + '{"type":"resü'.encode()[:-1])  # inside a character
     assert _persist_from_runs(monkeypatch) == 1
     assert _stored(results) == {"a": 5}
     journal.write_text('{"type":"resu\n' + whole)  # damage elsewhere is not a cut-off: fail loud

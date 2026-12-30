@@ -157,7 +157,8 @@ def read_batch_set(path: Path) -> str:
 
 def _journal_entries(journal: Path) -> list[JournalEntry]:
     """The journal's lines; a last line cut off by a dying process is skipped and named."""
-    *lines, last = journal.read_text().split("\n")  # a finished line ends in a newline
+    text = journal.read_text(encoding="utf-8", errors="replace")  # it may end inside a character
+    *lines, last = text.split("\n")  # a finished line ends in a newline
     entries = [JournalEntry.model_validate_json(line) for line in lines if line]
     if last:
         try:
