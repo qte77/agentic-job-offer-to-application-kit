@@ -108,27 +108,33 @@ def _trusted(
     return None if doubled or (hits and rec not in hits) else rec
 
 
+def _name_key(row: ScreenedJd | ScoredItem) -> tuple[str, str]:
+    """Company and title with spacing evened out: agents drop stray spaces a posting carries."""
+    return " ".join(row.company.split()), " ".join(row.title.split())
+
+
 def match_batches(
     rel: list[ScoredItem], records: list[ScreenedJd]
 ) -> tuple[list[ScoredItem], list[ScoredItem]]:
     """Tie each row to the batch record it was screened from (#513); return (matched, unmatched).
 
     Screen agents mangle ids and urls, so the record, not the agent, supplies id, url, company
-    and title. A row whose id matches no record falls back to an exact (company, title) match,
-    taken only when exactly one record has that pair and no other row already holds it by id.
+    and title. A row whose id matches no record falls back to a (company, title) match that
+    ignores only spacing, taken only when exactly one record has that pair and no other row
+    already holds it by id.
     A record is stored once: of two rows about it, the last one counts.
     """
     by_id = {r.id: r for r in records}
     claims = Counter(j.id for j in rel)
     by_name: dict[tuple[str, str], list[ScreenedJd]] = {}
     for r in records:
-        by_name.setdefault((r.company, r.title), []).append(r)
+        by_name.setdefault(_name_key(r), []).append(r)
     claimed = {j.id for j in rel if j.id in by_id}
     matched: dict[str, ScoredItem] = {}
     unmatched: list[ScoredItem] = []
     for j in rel:
         rec = by_id.get(j.id)
-        hits = by_name.get((j.company, j.title), [])
+        hits = by_name.get(_name_key(j), [])
         rec = _trusted(rec, hits, doubled=claims[j.id] > 1, claimed=claimed)
         if rec is None:
             unmatched.append(j)

@@ -338,6 +338,22 @@ def test_title_fallback_skips_a_record_already_claimed_by_id(
     assert [(j["id"], j["score"]) for j in rel] == [("a", 4)]
 
 
+def test_spacing_in_a_title_does_not_make_a_row_ambiguous(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A posting title can carry stray spaces that the agent leaves out. With a sibling posting of
+    # the same name, the row then named only the sibling, so its own correct id was refused.
+    records = [
+        _record("a", title="Engineer  II ", company="X"),
+        _record("b", title="Engineer II", company="X"),
+    ]
+    rows = [_item(i, "engineering", 4, title="Engineer II", company="X") for i in ("a", "b")]
+    results = _run(tmp_path, monkeypatch, {"relevant": rows}, batches=[records])
+    rel = {j["id"]: j for j in json.loads((results / "jobs-scored.json").read_text())["relevant"]}
+    assert set(rel) == {"a", "b"}
+    assert rel["a"]["title"] == "Engineer  II "  # stored as the record has it
+
+
 def test_persist_without_batch_records_fails_loud(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
