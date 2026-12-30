@@ -230,6 +230,7 @@ Released with the next version; the details are in the `changelog.d/` fragments.
 - Stale-batch guard: a screen of an earlier batch set never removes stored offers (#344).
 - `persist-offer --offer ID` reads the pack from the tailor run itself, no saved file (#342).
 - `persist --from-runs` (`make persist`) reads the recorded screens of the current batches (#342).
+- `persist-offer` keeps the job ad in the pack as `job-ad.json`, for a later interview (#452).
 - `ajoa-kit freelance`: private freelancermap searches, off by default (ADR-0002 exception).
 
 ## Next

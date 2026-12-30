@@ -18,7 +18,9 @@ record, JD and the local evidence library do not allow, which is then replaced, 
 ``meta.json``
 recording the JD id so the local dashboard can join the pack back to its shortlist row (#209),
 and ``result.json``, the pack itself, so a hand-edited artifact can be re-rendered from source
-(#365). The results root comes from
+(#365), plus ``job-ad.json``, the ad's ``jobs-raw.json`` record, since every ingest rewrites that
+file and drops ads that were taken down (#452). It is third-party text: read it as data, never
+open it as a rendered document. The results root comes from
 ``AppSettings`` (``AJOA_RESULTS_DIR`` / CWD), so an alternate workspace works.
 
 The input file is never rewritten or removed: it is unchecked agent output, kept as the only copy
@@ -69,6 +71,9 @@ ARTIFACTS: list[tuple[str, str, str]] = [
 # The pack's source, kept beside its rendered artifacts (#365); `persist-offer <dir>/result.json`
 # re-renders them.
 SOURCE = "result.json"
+
+# The ad the pack was written for, as stored in jobs-raw.json (#452).
+JOB_AD = "job-ad.json"
 
 _NON_SLUG = re.compile(r"[^a-z0-9]+")
 
@@ -466,6 +471,12 @@ def _emit_check(offer_dir: Path, title: str, filename: str, warnings: list[str])
     )
 
 
+def save_job_ad(offer_dir: Path, record: dict | None) -> None:
+    """Keep the ad beside the pack (#452); without a record, a copy saved earlier stays."""
+    if record is not None:
+        (offer_dir / JOB_AD).write_text(json.dumps(record, indent=2, ensure_ascii=False))
+
+
 def write_pack(pack: dict, slug: str, results_dir: Path, source_dir: Path | None = None) -> Path:
     """Write the validated pack to ``results_dir/offers/<safe-slug>/``.
 
@@ -482,7 +493,8 @@ def write_pack(pack: dict, slug: str, results_dir: Path, source_dir: Path | None
         slug: Untrusted offer slug (sanitized via :func:`safe_slug`).
         results_dir: The results root (from ``AppSettings``).
         source_dir: The root holding ``jobs-raw.json`` and the evidence library for the link
-            check (default ``results_dir``); the drift check renders elsewhere but reads here.
+            check and the saved ad (default ``results_dir``); the drift check renders elsewhere
+            but reads here.
 
     Returns:
         The offer directory that was written.
@@ -499,6 +511,7 @@ def write_pack(pack: dict, slug: str, results_dir: Path, source_dir: Path | None
     (offer_dir / SOURCE).write_text(json.dumps(pack, indent=2, ensure_ascii=False))
     for filename, content in files:
         (offer_dir / filename).write_text(content)
+    save_job_ad(offer_dir, _job_record(pack, source_dir or results_dir))
     # Optional 6th artifact — kept OUT of ARTIFACTS so render()'s all-or-nothing
     # validation never requires it (older packs carry no must_haves).
     if pack.get("must_haves"):
