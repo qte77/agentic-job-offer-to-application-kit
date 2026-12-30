@@ -218,13 +218,46 @@ def collect(sessions: list[str], projects: Path) -> Collected:
     return Collected(relevant=[r for rows in batches.values() for r in rows], done=set(batches))
 
 
+def _has_record(journal: Path) -> bool:
+    """Whether the run that wrote ``journal`` has a readable run record."""
+    path = journal.parents[3] / "workflows" / f"{journal.parent.name}.json"
+    try:
+        RunRecord.model_validate_json(path.read_bytes())
+    except (FileNotFoundError, ValidationError):
+        return False
+    return True
+
+
+def _refuse_newer_unrecorded(projects: Path, started: dict[int, int]) -> None:
+    """Fail loud when a run without a record screened a batch after the recorded run we would use.
+
+    Its journal does not name the batch set, so its rows cannot be used, but they may be stored
+    already (``collect-relevance``), and the older recorded screen would undo them.
+
+    Args:
+        projects: The Claude Code project folder.
+        started: Per batch, when the recorded run we would use was started (milliseconds).
+    """
+    for journal in sorted(projects.glob("*/subagents/workflows/*/journal.jsonl")):
+        written = journal.stat().st_mtime * 1000
+        if written <= min(started.values(), default=written) or _has_record(journal):
+            continue
+        newer = [b for b, _ in _journal_results(journal) if b in started and written > started[b]]
+        if newer:
+            msg = (
+                f"batches {sorted(newer)} were screened later by a run without a readable run "
+                f"record (still going, or it died): {journal}. Nothing was stored. Wait for it, "
+                "take it with collect-relevance, or screen these batches again"
+            )
+            raise ValueError(msg)
+
+
 def collect_runs(manifest: BatchManifest, projects: Path | None = None) -> Collected:
     """Gather the finished batches of every recorded relevance run of the current batch set.
 
     A screen may be split over several runs, so all of them count. A batch screened more than once
     keeps its newest screen only: an older one may have judged against another evidence library.
-    Rows come from the journals, which also hold the finished batches of a stopped run. A run that
-    died without leaving a run record is not seen: its journal does not name the batch set.
+    Rows come from the journals, which also hold the finished batches of a stopped run.
     """
     projects = projects or default_projects_dir()
     if not manifest.batch_set_id:
@@ -238,11 +271,14 @@ def collect_runs(manifest: BatchManifest, projects: Path | None = None) -> Colle
         )
         raise FileNotFoundError(msg)
     batches: dict[int, list[object]] = {}
+    started: dict[int, int] = {}
     for path, run in runs:
         journal = path.parent.parent / "subagents" / "workflows" / path.stem / "journal.jsonl"
         got = dict(_journal_results(journal)) if journal.is_file() else {}
         print(f"relevance run started {run.started} ({run.status}): {len(got)} batches, {path}")
         batches.update(got)
+        started.update(dict.fromkeys(got, run.startTime))
+    _refuse_newer_unrecorded(projects, started)
     return Collected(relevant=[r for rows in batches.values() for r in rows], done=set(batches))
 
 

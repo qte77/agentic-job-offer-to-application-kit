@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
@@ -91,6 +92,20 @@ def load_manifest(results_dir: Path) -> BatchManifest:
     return BatchManifest.model_validate_json(path.read_text())
 
 
+def _trusted(
+    rec: ScreenedJd | None, hits: list[ScreenedJd], *, doubled: bool, claimed: set[str]
+) -> ScreenedJd | None:
+    """The record a row is really about, or None when that is not certain.
+
+    An agent can answer with another record's id: two rows with one id (``doubled``), or a row that
+    exactly names other records (``hits``), are not trusted. A name that fits no record proves
+    nothing: agents reword about one title in eight.
+    """
+    if rec is None:
+        return hits[0] if len(hits) == 1 and hits[0].id not in claimed else None
+    return None if doubled or (hits and rec not in hits) else rec
+
+
 def match_batches(
     rel: list[ScoredItem], records: list[ScreenedJd]
 ) -> tuple[list[ScoredItem], list[ScoredItem]]:
@@ -101,6 +116,7 @@ def match_batches(
     taken only when exactly one record has that pair and no other row already holds it by id.
     """
     by_id = {r.id: r for r in records}
+    claims = Counter(j.id for j in rel)
     by_name: dict[tuple[str, str], list[ScreenedJd]] = {}
     for r in records:
         by_name.setdefault((r.company, r.title), []).append(r)
@@ -109,9 +125,8 @@ def match_batches(
     unmatched: list[ScoredItem] = []
     for j in rel:
         rec = by_id.get(j.id)
-        if rec is None:
-            hits = by_name.get((j.company, j.title), [])
-            rec = hits[0] if len(hits) == 1 and hits[0].id not in claimed else None
+        hits = by_name.get((j.company, j.title), [])
+        rec = _trusted(rec, hits, doubled=claims[j.id] > 1, claimed=claimed)
         if rec is None:
             unmatched.append(j)
             continue
@@ -227,8 +242,8 @@ def _same_screen(old: ScoredItem, new: ScoredItem) -> bool:
 def _union_by_id(existing: list[ScoredItem], incoming: list[ScoredItem]) -> list[ScoredItem]:
     """Union two scored-item lists by ``id`` — existing kept, incoming (re-scored) wins on a tie.
 
-    A verdict that is stored already keeps its stored row: persisting a screen again must not undo
-    what ``refresh`` found since (a closed ad) or re-date it.
+    A verdict that is stored already keeps its stored row: persisting a screen again must not
+    re-date it, or undo what ``refresh`` found since.
     """
     by_id = {j.id: j for j in existing}
     for j in incoming:
@@ -236,6 +251,20 @@ def _union_by_id(existing: list[ScoredItem], incoming: list[ScoredItem]) -> list
         if old is None or not _same_screen(old, j):
             by_id[j.id] = j
     return list(by_id.values())
+
+
+def _keep_liveness(rel: list[ScoredItem], results_dir: Path) -> None:
+    """Carry what ``refresh`` found over to new verdicts, unless a later pull saw the ad again.
+
+    Another verdict on the same copy of an ad does not prove that the ad is open.
+    """
+    paths = results_dir.glob("*/shortlist.json")
+    stored = {it.id: it for path in paths for it in load_shortlist(path)}
+    for j in rel:
+        old = stored.get(j.id)
+        if old and old.last_checked and old.last_checked >= j.scored_against:
+            j.stale, j.last_checked = old.stale, old.last_checked
+            j.closed_at_source = old.closed_at_source
 
 
 def _evict_ids(incoming_ids: set[str], skip_lanes: set[str], results_dir: Path) -> None:
@@ -359,6 +388,8 @@ def persist_result(data: dict, *, merge: bool = False) -> None:
     unlaned, invalid = _route_lanes(rel, valid)
     set_id = load_manifest(results).batch_set_id
     gone, skipped = _dropped_ids(data, batches, rel, len(unmatched) + dropped, set_id)
+    if merge:
+        _keep_liveness(rel, results)
     scored = results / "jobs-scored.json"
     merged, removal = _merge_scored(scored, rel, gone, skipped) if merge else (rel, "")
     data["relevant"] = [m.model_dump() for m in merged]

@@ -10,6 +10,7 @@ a ``failed`` line, and re-runs of the same batch must not double-count a JD.
 from __future__ import annotations
 
 import json
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -17,6 +18,7 @@ import pytest
 from ajoa_kit import __main__ as cli
 from ajoa_kit import chunk, workflow_runs
 from ajoa_kit.persist_scored import parse_relevant
+from ajoa_kit.pull import write_pull_date
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -349,9 +351,7 @@ def test_kept_rows_with_the_same_mangled_id_do_not_delete_an_offer(
     # Two batch agents both answer id "1" (#513). Merging them by that id hid one kept row, and
     # its stored offer was then removed as dropped.
     results = _batches(tmp_path, monkeypatch)
-    for i, jd in enumerate("abc"):
-        path = results / "batches" / f"batch-{i:03d}.json"
-        path.write_text(json.dumps([{**json.loads(path.read_text())[0], "title": f"Role {jd}"}]))
+    _name_roles(results)
     _store(results, monkeypatch)
     again = [
         (f"batch-00{i}", "result", [{**_row("1", 4), "title": f"Role {jd}"}])
@@ -412,6 +412,93 @@ def test_persisting_the_same_screen_again_keeps_what_refresh_found(
     for rows in (scored, lane):
         assert {r["id"]: r["stale"] for r in rows} == {"a": True, "b": True, "c": False}
         assert next(r for r in rows if r["id"] == "a")["scored_against"] == "2026-12-01"
+
+
+def _name_roles(results: Path) -> None:
+    """Give each batch record its own title, "Role a" to "Role c"."""
+    for i, jd in enumerate("abc"):
+        path = results / "batches" / f"batch-{i:03d}.json"
+        path.write_text(json.dumps([{**json.loads(path.read_text())[0], "title": f"Role {jd}"}]))
+
+
+@pytest.mark.parametrize("first_batch", [[{**_row("a", 5), "title": "Role a"}], []])
+def test_a_kept_row_under_another_jds_id_neither_deletes_nor_overwrites_an_offer(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    first_batch: list[dict],
+) -> None:
+    # The agent of batch 1 kept b but answered with a's id: b looked dropped, and a got b's verdict.
+    results = _batches(tmp_path, monkeypatch)
+    _name_roles(results)
+    _store(results, monkeypatch)
+    again = [
+        ("batch-000", "result", first_batch),
+        ("batch-001", "result", [{**_row("a", 1), "title": "Role b"}]),
+    ]
+    _screen(tmp_path / "projects", "wf_2", 20, again)
+    assert _persist_from_runs(monkeypatch) == 0
+    assert _stored(results) == {"a": 5, "b": 5, "c": 5}
+    assert "a Role b @ Acme" in capsys.readouterr().out
+
+
+def test_two_kept_rows_with_one_jds_id_are_both_lost(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Agents reword titles, so nothing says which of the two rows is really a.
+    results = _batches(tmp_path, monkeypatch)
+    _name_roles(results)
+    _store(results, monkeypatch)
+    again = [
+        (f"batch-00{i}", "result", [{**_row("a", score), "title": "Reworded"}])
+        for i, score in enumerate((2, 1))
+    ]
+    _screen(tmp_path / "projects", "wf_2", 20, again)
+    assert _persist_from_runs(monkeypatch) == 0
+    assert _stored(results) == {"a": 5, "b": 5, "c": 5}
+
+
+@pytest.mark.parametrize("record", [None, "{"])
+def test_a_newer_screen_without_a_run_record_stops_the_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record: str | None
+) -> None:
+    # Its results may be stored already (collect-relevance): replaying the older recorded run would
+    # delete them. Screening the batch once more makes the recorded run the newest again.
+    results = _batches(tmp_path, monkeypatch)
+    projects = tmp_path / "projects"
+    _screen(projects, "wf_1", 10, [("batch-000", "result", [])])
+    _screen(projects, "wf_2", 20, [("batch-000", "result", [_row("a", 5)])])
+    lost = projects / "session-wf_2" / "workflows" / "wf_2.json"
+    lost.unlink() if record is None else lost.write_text(record)
+    (results / "jobs-scored.json").write_text(json.dumps({"relevant": [_row("a", 5)]}))
+    with pytest.raises(ValueError, match=r"wf_2.*collect-relevance"):
+        workflow_runs.persist_runs()
+    assert _stored(results) == {"a": 5}
+    later = 1000 * (int(time.time()) + 60)
+    _screen(projects, "wf_3", later, [("batch-000", "result", [_row("a", 4)])])
+    assert _persist_from_runs(monkeypatch) == 1  # batches 1 and 2 are still missing
+    assert _stored(results) == {"a": 4}
+
+
+@pytest.mark.parametrize(("pull", "stale"), [("2026-12-01", True), ("2026-12-03", False)])
+def test_a_new_verdict_keeps_what_refresh_found_unless_a_later_pull_saw_the_ad(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pull: str, stale: bool
+) -> None:
+    # Judging an old copy of the ad again does not prove that it is open. a also changes lanes.
+    results = _batches(tmp_path, monkeypatch)
+    found = {"stale": True, "closed_at_source": True, "last_checked": "2026-12-02"}
+    _store(results, monkeypatch, **found)
+    write_pull_date(results, pull)
+    again = [
+        ("batch-000", "result", [{**_row("a", 4), "best_lane": ""}]),
+        ("batch-001", "result", [_row("b", 4)]),
+    ]
+    _screen(tmp_path / "projects", "wf_2", 20, again)
+    assert _persist_from_runs(monkeypatch) == 0
+    for lane, jd in (("unsorted", "a"), ("ml", "b")):
+        rows = json.loads((results / lane / "shortlist.json").read_text())
+        row = next(r for r in rows if r["id"] == jd)
+        assert (row["score"], row["stale"], bool(row["closed_at_source"])) == (4, stale, stale)
 
 
 def test_chunk_prints_the_args_that_tie_a_screen_to_its_batches(
