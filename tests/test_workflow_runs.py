@@ -458,6 +458,46 @@ def test_two_kept_rows_with_one_jds_id_are_both_lost(
     assert _stored(results) == {"a": 5, "b": 5, "c": 5}
 
 
+def test_an_ad_listed_twice_under_its_own_id_and_name_is_not_lost(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results = _batches(tmp_path, monkeypatch)
+    _name_roles(results)
+    _store(results, monkeypatch)
+    twice = {**_row("a", 3), "title": "Role a", "company": "Acme"}
+    _screen(tmp_path / "projects", "wf_2", 20, [("batch-000", "result", [twice, twice])])
+    assert _persist_from_runs(monkeypatch) == 0
+    assert _stored(results) == {"a": 3, "b": 5, "c": 5}
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        # another workflow: a plain text result, then a result of its own shape
+        [
+            {"type": "started", "key": "k", "label": "batch-000"},
+            {"type": "result", "key": "k", "result": "done"},
+        ],
+        [
+            {"type": "started", "key": "k", "label": "batch-000"},
+            {"type": "result", "key": "k", "result": {"summary": "done"}},
+        ],
+        ["damaged", {"type": "launched"}],
+    ],
+)
+def test_a_newer_journal_that_is_no_relevance_screen_does_not_stop_the_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lines: list[object]
+) -> None:
+    results = _batches(tmp_path, monkeypatch)
+    _store(results, monkeypatch)
+    journal = tmp_path / "projects" / "s" / "subagents" / "workflows" / "wf_x" / "journal.jsonl"
+    journal.parent.mkdir(parents=True)
+    text = [line if isinstance(line, str) else json.dumps(line) for line in lines]
+    journal.write_text("\n".join(text) + "\n")
+    assert _persist_from_runs(monkeypatch) == 0
+    assert _stored(results) == {"a": 5, "b": 5, "c": 5}
+
+
 @pytest.mark.parametrize("record", [None, "{"])
 def test_a_newer_screen_without_a_run_record_stops_the_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record: str | None

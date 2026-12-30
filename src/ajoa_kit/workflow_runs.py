@@ -51,7 +51,7 @@ class JournalEntry(BaseModel):
     type: str
     key: str = ""  # absent on the run's opening ``launched`` line
     label: str = ""
-    result: dict | None = None
+    result: object = None  # a dict from a schema agent, text from others
 
 
 class RunRecord(BaseModel):
@@ -167,19 +167,42 @@ def _journal_entries(journal: Path) -> list[JournalEntry]:
     return entries
 
 
-def _journal_results(journal: Path) -> list[tuple[int, list[object]]]:
-    """``(batch number, kept rows)`` for every finished batch agent in one journal."""
+def _batch_results(journal: Path) -> list[tuple[int, object]]:
+    """``(batch number, raw result)`` for every finished batch agent in one journal."""
     labels: dict[str, str] = {}
-    out: list[tuple[int, list[object]]] = []
+    out: list[tuple[int, object]] = []
     for entry in _journal_entries(journal):
         if entry.type == "started":
             labels[entry.key] = entry.label
             continue
         match = BATCH_LABEL.match(labels.get(entry.key, ""))
         if entry.type == "result" and entry.result is not None and match:
-            parse_relevant(entry.result)  # fails loud when it is not a relevance result
-            out.append((int(match.group(1)), entry.result["relevant"]))
+            out.append((int(match.group(1)), entry.result))
     return out
+
+
+def _is_screen(result: object) -> bool:
+    """Whether an agent's result has the shape of a relevance batch."""
+    return isinstance(result, dict) and isinstance(result.get("relevant"), list)
+
+
+def _journal_results(journal: Path) -> list[tuple[int, list[object]]]:
+    """``(batch number, kept rows)`` per finished batch; fails loud on any other result."""
+    out: list[tuple[int, list[object]]] = []
+    for batch, result in _batch_results(journal):
+        data = result if isinstance(result, dict) else {}
+        parse_relevant(data)
+        out.append((batch, data["relevant"]))
+    return out
+
+
+def _screened(journal: Path) -> set[int]:
+    """The batches a journal of an unknown workflow screened; none when it cannot be read."""
+    try:
+        return {batch for batch, result in _batch_results(journal) if _is_screen(result)}
+    except ValidationError:
+        print(f"skipped an unreadable run journal: {journal}", file=sys.stderr)
+        return set()
 
 
 def _id_and_score(row: object) -> tuple[str, float] | None:
@@ -232,7 +255,8 @@ def _refuse_newer_unrecorded(projects: Path, started: dict[int, int]) -> None:
     """Fail loud when a run without a record screened a batch after the recorded run we would use.
 
     Its journal does not name the batch set, so its rows cannot be used, but they may be stored
-    already (``collect-relevance``), and the older recorded screen would undo them.
+    already (``collect-relevance``), and the older recorded screen would undo them. Only the
+    journal's last write is dated, so this can also stop when that run was the earlier one.
 
     Args:
         projects: The Claude Code project folder.
@@ -242,12 +266,12 @@ def _refuse_newer_unrecorded(projects: Path, started: dict[int, int]) -> None:
         written = journal.stat().st_mtime * 1000
         if written <= min(started.values(), default=written) or _has_record(journal):
             continue
-        newer = [b for b, _ in _journal_results(journal) if b in started and written > started[b]]
+        newer = [b for b in _screened(journal) if b in started and written > started[b]]
         if newer:
             msg = (
-                f"batches {sorted(newer)} were screened later by a run without a readable run "
-                f"record (still going, or it died): {journal}. Nothing was stored. Wait for it, "
-                "take it with collect-relevance, or screen these batches again"
+                f"batches {sorted(newer)} may have been screened later, by a run without a "
+                f"readable record (still going, or dead): {journal}. Nothing was stored. Wait, "
+                "take its result with collect-relevance, or screen these batches again"
             )
             raise ValueError(msg)
 

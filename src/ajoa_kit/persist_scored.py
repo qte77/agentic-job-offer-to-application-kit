@@ -98,11 +98,13 @@ def _trusted(
     """The record a row is really about, or None when that is not certain.
 
     An agent can answer with another record's id: two rows with one id (``doubled``), or a row that
-    exactly names other records (``hits``), are not trusted. A name that fits no record proves
-    nothing: agents reword about one title in eight.
+    exactly names other records (``hits``), are not trusted, unless the row names this record and
+    no other. A name that fits no record proves nothing: agents reword about one title in eight.
     """
     if rec is None:
         return hits[0] if len(hits) == 1 and hits[0].id not in claimed else None
+    if hits == [rec]:
+        return rec
     return None if doubled or (hits and rec not in hits) else rec
 
 
@@ -254,9 +256,11 @@ def _union_by_id(existing: list[ScoredItem], incoming: list[ScoredItem]) -> list
 
 
 def _keep_liveness(rel: list[ScoredItem], results_dir: Path) -> None:
-    """Carry what ``refresh`` found over to new verdicts, unless a later pull saw the ad again.
+    """Carry what ``refresh`` found over to new verdicts, until a later pull.
 
-    Another verdict on the same copy of an ad does not prove that the ad is open.
+    Another verdict on the same copy of an ad does not prove that the ad is open. The pull date is
+    that of the whole pull, so the mark also goes when that pull no longer held the ad; the next
+    ``refresh`` sets it again.
     """
     paths = results_dir.glob("*/shortlist.json")
     stored = {it.id: it for path in paths for it in load_shortlist(path)}
