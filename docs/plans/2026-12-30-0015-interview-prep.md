@@ -6,8 +6,7 @@
   read before the call: `offers/<slug>/interview-prep.md`.
 - **DECIDED 2026-12-30 (owner):** save the job ads now, build the briefing at the first interview
   invitation. The briefing itself is not built; #452 stays open until then.
-- **Timing:** no pack has a recorded application status yet, so no interview is waiting for this.
-  The first invitation starts the work, because that posting is also the first real test. For that first interview, try one prompt over the pack before building the
+- **Timing:** the first invitation starts the work, because that posting is also the first real test. For that first interview, try one prompt over the pack before building the
   workflow, and start with the writer only; add the checking agent if the result needs it.
 - **Boundary:** it only reads local files and writes one local file. No web research, no
   submission, no contact with the employer.
@@ -31,8 +30,8 @@
 | Workflow shape, prompt rules on untrusted ads | `.claude/workflows/cc-workflow-tailor-offer.js` | copy the `SOURCES` rules; read-only `jd-reader` agent |
 | Finding the finished run | `src/ajoa_kit/workflow_runs.py` `find_offer_run` | give it the workflow name as a parameter |
 | Finding the pack of an offer | `src/ajoa_kit/persist_offer.py` `_load_offer_index` | as is; do not require the shortlist entry, `refresh --delete` may have removed it |
-| Link check | `src/ajoa_kit/persist_offer.py` `_enforce_links`, `src/ajoa_kit/apply_via.py` `check_links` | same allowlist as the gap report |
-| Number check against the evidence library | `src/ajoa_kit/persist_offer.py` `_cv_grounding_check` | takes a pack today; let it take text |
+| Link check | `src/ajoa_kit/apply_via.py` `check_links`, `Allowed` | same allowlist as the gap report, with the record from `job-ad.json`; `_enforce_links` reads only `jobs-raw.json` |
+| Number check against the evidence library | `src/ajoa_kit/grounding.py` `grounding_warnings` | as is, it takes text |
 | Application stage | `src/ajoa_kit/status.py` `STAGES` | unchanged |
 
 ## Approach
@@ -42,13 +41,14 @@ One pull request, tests first:
 1. **Workflow** `cc-workflow-interview-prep.js` with `offerId`, `lane` and `resultsDir`. One agent
    writes the briefing, a second one checks it against the library and the posting and returns the
    corrected text. It reads the posting, the library, and the pack's CV, cover letter and gap report.
-   The posting comes from the pack's own `job-ad.json` (`persist-offer` saves it), else from text the
-   owner pastes. The invitation text and the interview round
+   The posting comes from the pack's own `job-ad.json` (`persist-offer` saves it) when its id
+   matches `meta.json`, else from text the owner pastes. The invitation text and the interview round
    are optional input.
 2. **Command** `ajoa-kit persist-interview --offer ID`. It reads the run, checks links, warns about
    numbers that are not in the library, and writes `interview-prep.md` into the offer's existing
    folder. It stops if the offer has no pack or the text is empty. Tailoring the offer again does not
-   touch the file, so the briefing names the date of the pack it was written from.
+   touch the file, so the briefing names the day it was written and the pull date in
+   `meta.json`.
 3. **Docs:** quickstart, the CLI table in `CONTRIBUTING.md`, architecture, roadmap, changelog.
 4. **Live check** on one real offer the owner picks, read by the owner before the merge.
 
