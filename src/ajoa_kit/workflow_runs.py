@@ -32,12 +32,12 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
-from ajoa_kit.models import (  # noqa: TC001 -- pydantic resolves field types at runtime
-    BatchManifest,
-    ScoredItem,
-)
 from ajoa_kit.persist_scored import load_manifest, parse_relevant, persist_result
 from ajoa_kit.settings import AppSettings
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ajoa_kit.models import BatchManifest
 
 BATCH_LABEL = re.compile(r"batch-(\d+)$")
 BATCH_SET = re.compile(r"^# batch set (\w+)$", re.M)
@@ -81,9 +81,13 @@ class RunRecord(BaseModel):
 
 
 class Collected(BaseModel):
-    """Every JD the collected runs kept (one row per id) and the batch numbers that finished."""
+    """Every row the collected runs kept and the batch numbers that finished.
 
-    relevant: list[ScoredItem]
+    The rows are as the agents returned them: ``persist`` parses them, and it removes no stored
+    offer when it cannot read or tie a row, so a bad row must reach it.
+    """
+
+    relevant: list[object]
     done: set[int]
 
 
@@ -151,19 +155,53 @@ def read_batch_set(path: Path) -> str:
     return match.group(1) if match else ""
 
 
-def _journal_results(journal: Path) -> list[tuple[int, list[ScoredItem]]]:
+def _journal_entries(journal: Path) -> list[JournalEntry]:
+    """The journal's lines; a last line cut off by a dying process is skipped and named."""
+    *lines, last = journal.read_text().split("\n")  # a finished line ends in a newline
+    entries = [JournalEntry.model_validate_json(line) for line in lines if line]
+    if last:
+        try:
+            entries.append(JournalEntry.model_validate_json(last))
+        except ValidationError:
+            print(f"skipped a cut-off last line: {journal}", file=sys.stderr)
+    return entries
+
+
+def _journal_results(journal: Path) -> list[tuple[int, list[object]]]:
     """``(batch number, kept rows)`` for every finished batch agent in one journal."""
     labels: dict[str, str] = {}
-    out: list[tuple[int, list[ScoredItem]]] = []
-    for line in journal.read_text().splitlines():
-        entry = JournalEntry.model_validate_json(line)
+    out: list[tuple[int, list[object]]] = []
+    for entry in _journal_entries(journal):
         if entry.type == "started":
             labels[entry.key] = entry.label
             continue
         match = BATCH_LABEL.match(labels.get(entry.key, ""))
         if entry.type == "result" and entry.result is not None and match:
-            rows, _ = parse_relevant(entry.result)
-            out.append((int(match.group(1)), rows))
+            parse_relevant(entry.result)  # fails loud when it is not a relevance result
+            out.append((int(match.group(1)), entry.result["relevant"]))
+    return out
+
+
+def _id_and_score(row: object) -> tuple[str, float] | None:
+    """A kept row's id and score, or None for a malformed row."""
+    items, _ = parse_relevant({"relevant": [row]})
+    return (items[0].id, items[0].score or 0) if items else None
+
+
+def _add_screen(kept: list[object], screen: list[object]) -> list[object]:
+    """Add another screen of the same batch; a JD in both keeps its higher-scored row.
+
+    Rows are compared between screens only. Two rows of one screen, or of two batches, with the
+    same id are different JDs with a mangled id (#513).
+    """
+    seen = {key[0]: (i, key[1]) for i, row in enumerate(kept) if (key := _id_and_score(row))}
+    out = list(kept)
+    for row in screen:
+        key = _id_and_score(row)
+        if key is None or key[0] not in seen:
+            out.append(row)
+        elif key[1] > seen[key[0]][1]:
+            out[seen[key[0]][0]] = row
     return out
 
 
@@ -174,13 +212,10 @@ def collect(sessions: list[str], projects: Path) -> Collected:
         for sid in sessions
         for journal in sorted((projects / sid).glob("subagents/workflows/*/journal.jsonl"))
     ]
-    batches = [result for journal in journals for result in _journal_results(journal)]
-    by_id: dict[str, ScoredItem] = {}
-    for row in (row for _, rows in batches for row in rows):
-        old = by_id.get(row.id)
-        if old is None or (row.score or 0) > (old.score or 0):
-            by_id[row.id] = row
-    return Collected(relevant=list(by_id.values()), done={batch for batch, _ in batches})
+    batches: dict[int, list[object]] = {}
+    for batch, rows in (result for journal in journals for result in _journal_results(journal)):
+        batches[batch] = _add_screen(batches.get(batch, []), rows)
+    return Collected(relevant=[r for rows in batches.values() for r in rows], done=set(batches))
 
 
 def collect_runs(manifest: BatchManifest, projects: Path | None = None) -> Collected:
@@ -188,7 +223,8 @@ def collect_runs(manifest: BatchManifest, projects: Path | None = None) -> Colle
 
     A screen may be split over several runs, so all of them count. A batch screened more than once
     keeps its newest screen only: an older one may have judged against another evidence library.
-    Rows come from the journals, which also hold the finished batches of a stopped run.
+    Rows come from the journals, which also hold the finished batches of a stopped run. A run that
+    died without leaving a run record is not seen: its journal does not name the batch set.
     """
     projects = projects or default_projects_dir()
     if not manifest.batch_set_id:
@@ -201,14 +237,13 @@ def collect_runs(manifest: BatchManifest, projects: Path | None = None) -> Colle
             "pass the saved result as FILE"
         )
         raise FileNotFoundError(msg)
-    batches: dict[int, list[ScoredItem]] = {}
+    batches: dict[int, list[object]] = {}
     for path, run in runs:
         journal = path.parent.parent / "subagents" / "workflows" / path.stem / "journal.jsonl"
         got = dict(_journal_results(journal)) if journal.is_file() else {}
         print(f"relevance run started {run.started} ({run.status}): {len(got)} batches, {path}")
         batches.update(got)
-    by_id = {row.id: row for rows in batches.values() for row in rows}
-    return Collected(relevant=list(by_id.values()), done=set(batches))
+    return Collected(relevant=[r for rows in batches.values() for r in rows], done=set(batches))
 
 
 def _as_result(got: Collected, batch_set_id: str) -> dict:
@@ -218,7 +253,7 @@ def _as_result(got: Collected, batch_set_id: str) -> dict:
     those only and leaves rows in unfinished batches alone (#515).
     """
     return {
-        "relevant": [r.model_dump() for r in got.relevant],
+        "relevant": got.relevant,
         "screenedBatches": sorted(got.done),
         "batchSetId": batch_set_id,
     }

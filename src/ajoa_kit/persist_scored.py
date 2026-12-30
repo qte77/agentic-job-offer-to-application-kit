@@ -218,11 +218,23 @@ def write_shortlists(rel: list[ScoredItem], results_dir: Path) -> dict[str, int]
     return {k: len(v) for k, v in by_lane.items()}
 
 
+def _same_screen(old: ScoredItem, new: ScoredItem) -> bool:
+    """Whether ``new`` is the verdict already stored: its free-text rationale is the same."""
+    fields = ("rationale", "score", "verdict", "best_lane")
+    return bool(new.rationale) and all(getattr(old, f) == getattr(new, f) for f in fields)
+
+
 def _union_by_id(existing: list[ScoredItem], incoming: list[ScoredItem]) -> list[ScoredItem]:
-    """Union two scored-item lists by ``id`` — existing kept, incoming (re-scored) wins on a tie."""
+    """Union two scored-item lists by ``id`` — existing kept, incoming (re-scored) wins on a tie.
+
+    A verdict that is stored already keeps its stored row: persisting a screen again must not undo
+    what ``refresh`` found since (a closed ad) or re-date it.
+    """
     by_id = {j.id: j for j in existing}
     for j in incoming:
-        by_id[j.id] = j
+        old = by_id.get(j.id)
+        if old is None or not _same_screen(old, j):
+            by_id[j.id] = j
     return list(by_id.values())
 
 
@@ -256,7 +268,8 @@ def merge_shortlists(
     for lane, incoming in by_lane.items():
         path = results_dir / lane / "shortlist.json"
         existing = load_shortlist(path) if path.is_file() else []
-        cleaned = [it for it in existing if it.id not in evict]
+        here = {j.id for j in incoming}
+        cleaned = [it for it in existing if it.id in here or it.id not in evict]
         merged = _union_by_id(cleaned, incoming)
         write_lane(lane, merged, results_dir)
         counts[lane] = len(merged)

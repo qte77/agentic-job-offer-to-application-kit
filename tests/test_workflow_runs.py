@@ -16,6 +16,7 @@ import pytest
 
 from ajoa_kit import __main__ as cli
 from ajoa_kit import chunk, workflow_runs
+from ajoa_kit.persist_scored import parse_relevant
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -61,7 +62,7 @@ def test_collects_finished_batches_and_reports_failed_ones_as_missing(tmp_path: 
         ],
     )
     got = workflow_runs.collect(["s1"], tmp_path)
-    assert sorted(r.id for r in got.relevant) == ["a", "b", "c"]
+    assert sorted(r.id for r in parse_relevant({"relevant": got.relevant})[0]) == ["a", "b", "c"]
     assert got.done == {0, 2}
     assert workflow_runs.missing_ranges(got.done, batch_count=4) == [(1, 1), (3, 1)]
 
@@ -70,7 +71,10 @@ def test_rerun_of_a_batch_keeps_one_row_per_jd_with_the_higher_score(tmp_path: P
     _journal(tmp_path, "first", [("batch-000", "result", [_row("a", 3), _row("b", 4)])])
     _journal(tmp_path, "rerun", [("batch-000", "result", [_row("a", 5)])])
     got = workflow_runs.collect(["first", "rerun"], tmp_path)
-    assert {r.id: r.score for r in got.relevant} == {"a": 5, "b": 4}
+    assert {r.id: r.score for r in parse_relevant({"relevant": got.relevant})[0]} == {
+        "a": 5,
+        "b": 4,
+    }
 
 
 def test_missing_ranges_merges_consecutive_batches_into_start_limit_pairs() -> None:
@@ -324,6 +328,90 @@ def test_persist_from_runs_never_uses_runs_it_cannot_tie_to_the_batches(
     monkeypatch.setattr("sys.argv", ["ajoa-kit", "persist", "--from-runs"])
     with pytest.raises((ValueError, FileNotFoundError), match=rf"{says}.*FILE"):
         cli.main()
+
+
+def _store(results: Path, monkeypatch: pytest.MonkeyPatch, **flags: object) -> None:
+    """Persist a first screen that kept a, b and c, then set ``flags`` on the stored rows."""
+    projects = results.parent / "projects"
+    rows = [{**_row(jd, 5), "rationale": f"fits {jd}"} for jd in "abc"]
+    _screen(projects, "wf_1", 10, [(f"batch-00{i}", "result", [r]) for i, r in enumerate(rows)])
+    assert _persist_from_runs(monkeypatch) == 0
+    for path in (results / "jobs-scored.json", results / "ml" / "shortlist.json"):
+        data = json.loads(path.read_text())
+        for row in data["relevant"] if isinstance(data, dict) else data:
+            row.update(flags)
+        path.write_text(json.dumps(data))
+
+
+def test_kept_rows_with_the_same_mangled_id_do_not_delete_an_offer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two batch agents both answer id "1" (#513). Merging them by that id hid one kept row, and
+    # its stored offer was then removed as dropped.
+    results = _batches(tmp_path, monkeypatch)
+    for i, jd in enumerate("abc"):
+        path = results / "batches" / f"batch-{i:03d}.json"
+        path.write_text(json.dumps([{**json.loads(path.read_text())[0], "title": f"Role {jd}"}]))
+    _store(results, monkeypatch)
+    again = [
+        (f"batch-00{i}", "result", [{**_row("1", 4), "title": f"Role {jd}"}])
+        for i, jd in enumerate("ab")
+    ]
+    _screen(tmp_path / "projects", "wf_2", 20, again)
+    assert _persist_from_runs(monkeypatch) == 0
+    assert _stored(results) == {"a": 4, "b": 4, "c": 5}
+
+
+def test_collect_keeps_rows_with_the_same_mangled_id_from_different_batches(
+    tmp_path: Path,
+) -> None:
+    rows = [("batch-000", "result", [_row("1", 5)]), ("batch-001", "result", [_row("1", 4)])]
+    _journal(tmp_path, S1, rows)
+    assert len(workflow_runs.collect([S1], tmp_path).relevant) == 2
+
+
+def test_a_malformed_kept_row_does_not_delete_its_offer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    results = _batches(tmp_path, monkeypatch)
+    _store(results, monkeypatch)
+    bad = [("batch-000", "result", [{**_row("a", 0), "score": "x"}])]
+    _screen(tmp_path / "projects", "wf_2", 20, bad)
+    assert _persist_from_runs(monkeypatch) == 0
+    assert _stored(results) == {"a": 5, "b": 5, "c": 5}
+    assert "dropped 1 malformed" in capsys.readouterr().out
+
+
+def test_a_journal_cut_off_in_its_last_line_loses_only_that_batch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    results = _batches(tmp_path, monkeypatch)
+    _screen(tmp_path / "projects", "wf_1", 10, [("batch-000", "result", [_row("a", 5)])])
+    journal = next((tmp_path / "projects").glob("*/subagents/workflows/wf_1/journal.jsonl"))
+    whole = journal.read_text()
+    journal.write_text(whole + '{"type":"resu')
+    assert _persist_from_runs(monkeypatch) == 1
+    assert _stored(results) == {"a": 5}
+    journal.write_text('{"type":"resu\n' + whole)  # damage elsewhere is not a cut-off: fail loud
+    with pytest.raises(ValueError, match="validation error"):
+        workflow_runs.persist_runs()
+
+
+def test_persisting_the_same_screen_again_keeps_what_refresh_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Screen the gaps, persist again: every earlier batch is re-applied, and must not mark a
+    # closed ad as open. A new verdict replaces the row.
+    results = _batches(tmp_path, monkeypatch)
+    _store(results, monkeypatch, stale=True, closed_at_source=True, scored_against="2026-12-01")
+    newer = [("batch-002", "result", [{**_row("c", 4), "rationale": "judged again"}])]
+    _screen(tmp_path / "projects", "wf_2", 20, newer)
+    assert _persist_from_runs(monkeypatch) == 0
+    scored = json.loads((results / "jobs-scored.json").read_text())["relevant"]
+    lane = json.loads((results / "ml" / "shortlist.json").read_text())
+    for rows in (scored, lane):
+        assert {r["id"]: r["stale"] for r in rows} == {"a": True, "b": True, "c": False}
+        assert next(r for r in rows if r["id"] == "a")["scored_against"] == "2026-12-01"
 
 
 def test_chunk_prints_the_args_that_tie_a_screen_to_its_batches(
