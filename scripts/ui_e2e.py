@@ -247,6 +247,15 @@ def _check_quick_change(page, fails: list[str]) -> None:
     page.wait_for_timeout(400)
 
 
+def _wait_for_labels(page, gran: str) -> None:
+    """Wait until both charts show ``gran`` labels, at most 10 s; the check after it reports."""
+    for _ in range(100):
+        labels = [_chart(page, c)["labels"] for c in ("trends-line", "hiring-line")]
+        if all(ls and re.fullmatch(LABEL[gran], ls[0]) for ls in labels):
+            return
+        page.wait_for_timeout(100)
+
+
 def _check_trends(page, tag: str, fails: list[str]) -> None:
     """Trends tab + both dropdowns keep the chart sized and its data honest."""
     page.click("#tab-trends")
@@ -256,7 +265,7 @@ def _check_trends(page, tag: str, fails: list[str]) -> None:
         page.wait_for_timeout(200)
     for val in ("day", "month", "week"):
         page.select_option("#trends-gran", val)
-        page.wait_for_timeout(400)
+        _wait_for_labels(page, val)
         _check_chart_data(page, val, tag, fails)
     if tag == "local":
         _check_local_share(page, fails)
