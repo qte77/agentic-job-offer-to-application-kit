@@ -49,7 +49,7 @@ make relevance_collect                                # stops with a RANGES="...
 uv run ajoa-kit pack-plan --min-score 5 --json        # -> results/pack-plan.json (missing-pack work list, ADR-0005)
 # tailor one shortlisted offer (Workflow tool); add `critique: true` for the draft→critique→revise pass (#272):
 #   Workflow({ scriptPath: ".claude/workflows/cc-workflow-tailor-offer.js", args: { rootDir: ".", lane: "engineering", offerId: "<id>" } })
-uv run ajoa-kit persist-offer --offer "<id>"          # newest recorded tailor run of that offer -> results/offers/<slug>/*.md + result.json
+uv run ajoa-kit persist-offer --offer "<id>"          # newest recorded tailor run of that offer -> results/offers/<slug>/*.md + result.json + job-ad.json
 uv run ajoa-kit persist-offer <workflow-output.json>  # the same from a saved result file
 uv run ajoa-kit persist-offer results/offers/<slug>/result.json --slug <slug>  # re-render a hand-edited pack
 uv run ajoa-kit ats-check results/offers/<slug>/cv.md # ATS parse-safety gate

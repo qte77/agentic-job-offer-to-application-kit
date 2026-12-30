@@ -13,7 +13,8 @@ hand edit may be the better text, and the fix is then to move it into ``result.j
 
 Compared: the five :data:`~ajoa_kit.persist_offer.ARTIFACTS` plus ``coverage-report.md``. Not
 compared: the review sidecars (``cv-ats-check.md`` and the rest of ``CHECKS``), which also read
-``jobs-raw.json`` and the evidence library, and ``meta.json``, which records the pull date.
+``jobs-raw.json`` and the evidence library, ``meta.json``, which records the pull date, and
+``job-ad.json``, a copy of the ad from the pull.
 """
 
 from __future__ import annotations

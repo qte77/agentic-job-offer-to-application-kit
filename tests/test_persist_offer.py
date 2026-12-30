@@ -353,6 +353,24 @@ def test_meta_json_records_the_pull_the_pack_was_tailored_against(tmp_path: Path
     assert json.loads((offer_dir / "meta.json").read_text())["tailored_against"] == "2026-10-19"
 
 
+def test_pack_keeps_its_job_ad_after_the_ad_left_the_pull(tmp_path: Path) -> None:
+    # Every ingest rewrites jobs-raw.json, so an ad taken down is gone by the interview (#452).
+    raw = tmp_path / "jobs-raw.json"
+    ad = {"id": "ashby:acme-ai:101", "title": "AI Engineer", "description": "Für unser Team"}
+    pack = {**PACK, "offer_id": ad["id"]}
+    raw.write_text(json.dumps([{"id": "other:1"}, ad]))
+    offer_dir = persist_offer.write_pack(pack, slug="acme-ai-101", results_dir=tmp_path)
+    assert json.loads((offer_dir / "job-ad.json").read_text()) == ad
+
+    raw.write_text(json.dumps([{"id": "other:1"}]))
+    persist_offer.write_pack(pack, slug="acme-ai-101", results_dir=tmp_path)
+    assert json.loads((offer_dir / "job-ad.json").read_text()) == ad
+
+    raw.write_text(json.dumps([{**ad, "description": "Reworded"}]))
+    persist_offer.write_pack(pack, slug="acme-ai-101", results_dir=tmp_path)
+    assert json.loads((offer_dir / "job-ad.json").read_text())["description"] == "Reworded"
+
+
 def test_write_pack_no_meta_json_without_id(tmp_path: Path) -> None:
     # A pack with no id (older/canned) can't be joined — no meta.json; the artifacts still write.
     offer_dir = persist_offer.write_pack(PACK, slug="acme-ai-101", results_dir=tmp_path)
