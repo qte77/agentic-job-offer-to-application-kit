@@ -16,6 +16,264 @@ Types of changes:
 
 <!-- scriv-insert-here -->
 
+## [0.10.0] - 2026-12-30
+
+### Added
+
+- Relevance workflow: optional `startBatch` arg screens a batch slice (`startBatch..startBatch+limitBatches-1`), so concurrent runs over disjoint slices raise throughput; per-batch agent prompts are unchanged, so `resumeFromRunId` still replays finished batches.
+
+- `persist-offer` keeps each pack's source as `results/offers/<slug>/result.json` and stamps the rendered `.md` frontmatter with `generated_from: "result.json"`, so a hand-edited artifact can be re-rendered with `persist-offer <dir>/result.json --slug <slug>` (#365).
+
+- `ingest --merge` prints `N delisted -- run: ajoa-kit refresh` when the corpus holds delisted offers (#346).
+- Every ingest records its date in `results/last-pull.json`; `persist` stamps it on newly scored shortlist rows as `scored_against`, and `persist-offer` writes it to the pack's `meta.json` as `tailored_against`, so a screen or pack built from an old pull is visible (#346).
+
+- Every network fetch (ingest adapters, `probe`, `refresh`, `verify-sources`, `prefill-fields`, `discover-slugs`) goes through `polite_fetch`, which obeys robots.txt for `User-agent: *` and spaces requests to the same host by max(1 s, `Crawl-delay`). A 4xx robots.txt means no rules; a 5xx or network error skips the host, shown as a failed source in the ingest summary (#454).
+
+- `ajoa-kit decision-prefilter --backend jev|clef` shadow-tests a decision-model pre-filter (TypeSafe Jev, Cloudflare Workers AI Clef-flash) against the last relevance screen: one "fits any lane?" question per JD, a stratified sample, and a per-threshold report of kept-offer recall and the share of JDs a gate would drop. Gates nothing yet. Keys come from `.env` (`TYPESAFE_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`).
+
+- `chunk --decision-gate` asks the TypeSafe Jev decision model whether each JD fits any lane and leaves confident misfits (probability below 0.25) out of the relevance batches. In the 2026-10-21 shadow test that threshold kept all 118 score-4+ offers and skipped about 30% of JDs. A failed call keeps the JD, and every skip is listed with its score in `results/decision-prefilter/skipped.jsonl`.
+
+- `make doctor` checks the setup the network-touching subcommands need and prints what is missing: the `polyfetch-scrape` checkout, its patchright Chromium (launched via `polyfetch doctor`, and the binary path asserted on disk, because a sandboxed `patchright install` can exit 0 without writing anything) and `results/evidence-library.json`. `make doctor FIX=1` installs a missing Chromium; run it unsandboxed.
+
+- `ajoa-kit drift-check` re-renders every offer pack from its `result.json` and reports each one as `clean`, `drifted` (naming the files), `no source` (packs persisted before `result.json` was kept; not a failure) or `invalid source`. It compares the five rendered artifacts and `coverage-report.md`; the review sidecars and `meta.json` also depend on other inputs and are skipped. Report only: nothing in a pack is written or deleted. Exits 1 when a pack needs attention.
+
+- Each offer pack's `meta.json` now records `evidence_library`, a short sha256 of the `evidence-library.json` it was tailored against, so a pack tailored against an older library build is visible after a rebuild.
+- `ajoa-kit evidence-diff OLD [NEW]` prints both library stamps and the top-level fields a rebuild added, removed or changed (`NEW` defaults to `results/evidence-library.json`).
+
+- `make relevance_headless` runs the relevance screen as detached headless `claude -p` slices
+  (`scripts/relevance_headless.sh`; `SLICES`, `RANGES="start:limit ..."`, `MAX_AGENTS`,
+  `MIN_FREE_MB`). Each slice starts with a pre-recorded `--session-id`, logs stay under
+  `results/run/relevance/`, the free disk is checked before each slice, and
+  `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` lifts the 10-minute `-p` wait that otherwise stops a
+  long workflow (#342).
+- `ajoa-kit collect-relevance <sessions.txt> --out FILE` and `make relevance_collect` combine the
+  slices from their Claude Code workflow journals (one row per JD, higher score kept on re-runs),
+  then `persist --merge`. Missing batches stop the run with a ready `RANGES="..."` re-run line.
+  Verified against a 201-batch run: 201/201 batches, the same 2,101 JDs and scores (#342).
+
+- `ajoa-kit freelance` reads the freelancermap searches in the private `config/freelance.json` into `results/freelance/`, with its own corpus and weekly trend. Off by default, one page per search, plain HTTP only, never published. ADR-0002 records it as a bounded exception; freelancermap stays CAUTION.
+
+- RSS ingest keeps the job type a feed states, in `department`. We Work Remotely records now say
+  `Contract` or `Full-Time`, and the relevance screen receives it; the UI does not display it.
+
+- `make trends_data` refuses a push from a local machine unless `TRENDS_LOCAL=1`, and refuses trend
+  files that hold anything but committed keywords or `place · field` counts
+  (`scripts/check_trends.py`). A link, address, long number or very long text in an ad's location is
+  counted as `Unknown`.
+- `scripts/check_contact_data.py`, run in CI: fails on an email address or phone number in a tracked
+  file, or in the author, committer, message or added lines of new commits.
+- A test that only approved data files are tracked under the private data directories.
+
+- `refresh` now asks each ad's own source whether it is closed and records the answer as `closed_at_source` (`true`, `false`, or `null` for no proof). Greenhouse and Ashby ads are looked up in the board's public list, one call per board; other ads are probed by URL, and a redirect to a category listing (`/jobs/<Category>/all`) counts as closed. The report names stale ads that their source still lists (#562).
+
+- `persist-offer --offer ID` finds the newest recorded tailor run of that offer in Claude Code's run records and writes its pack, so the result no longer has to be saved to a file first. It prints when that run started, and stops when it did not finish (#342).
+
+- `persist --from-runs` reads every recorded relevance screen of the current batch set from Claude Code's run records and journals, so its result no longer has to be saved to a file first. It joins slices and stopped runs, takes the newest screen of a batch, always merges, stops when a later screen left no run record, and exits 1 naming the missing batches (#342).
+- `chunk` prints the arguments for the relevance workflow, batch count and batch set id included (#342).
+
+- `persist-offer` saves the job ad in the offer's folder as `job-ad.json`, so it is still there for an interview after the posting is taken down and a later `ingest` drops it. A copy saved earlier is kept when the ad is no longer in `jobs-raw.json` (#452).
+
+### Changed
+
+- Offer `meta.json` is written and read through a pydantic `OfferMeta` model (parse on read, ADR-0003).
+
+- `make relevance_headless` now runs its `claude -p` slices read-only (no `--permission-mode
+  acceptEdits`). The screen only reads its batches and reports through the workflow journal; with
+  write access, agents had left scratch files with personal data in the repo root. Verified
+  read-only on a 4-batch screen and two tailor runs (2026-11-09).
+- `AGENT_LEARNINGS.md`: two new entries on headless runs (the 10-minute `-p` wait limit, dying
+  containers and silent batch gaps; scratch files from write-enabled agents), and the env-token
+  entry no longer prints a machine-specific command.
+
+- Release workflow callers re-pinned to `qte77/.github@a32769a` (main, 2026-11-12, qte77/.github#64): `tag-release.yaml` and `publish-release.yaml` moved from `b035923`, `bump-my-version.yaml` moved from `4801217`. Inputs/secrets/outputs used by this repo are unchanged at the new pin.
+
+- Claude Code `.claude/settings.json` sets `BASH_MAX_OUTPUT_LENGTH` to `15000` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` to `50` ([docs](https://code.claude.com/docs/en/env-vars))
+
+- Tailor workflow: the CV and cover letter always use the same contact placeholders, `[Your Name]`, `[email]`, `[phone]` and `[city, country]`. The prefill pack's name, email and phone fields are always `[NEEDS HUMAN INPUT]`. No doc carries a real or guessed name, email or phone from any context, or a username as the name. Portfolio links from the evidence library stay.
+- Tailor workflow: every prefill pack opens with an `Apply via:` line naming where to submit: the route the JD states (careers portal or ATS, email address, job board), else the posting URL.
+- Tailor workflow: every agent is told to ignore any chat message it can see. Tailor subagents had answered the owner's chat questions inside the match, gap report and prefill files.
+- Tailor workflow: a CV returned double-encoded as JSON (`{"cv": "..."}`) is unwrapped, and a CV that comes back as a stub (under 800 characters, such as `{"placeholder": "see below"}`) is asked for once more. A second stub fails the run instead of saving an empty CV.
+
+- Sources: `jobup.ch` is recorded as BLOCKED in `config/default-seed.json` `_blocked` and ADR-0002. Its terms of use bar crawlers, scrapers and automated access, and it has no public feed or API. Postings that name Jobup as the apply route stay paste-only hand captures.
+
+- `config/default-seed.json`: Doctolib, Parloa and Wayve now read their Ashby boards (they left Greenhouse). Aircall, Mistral, Aiven and The Muse, which have answered 404 since 2026-11-10, move to a `_deferred` block of kind `unreachable`, so ingest stops requesting them. The sources that answered on 2026-11-25 carry that date as `_date_verified`; Personio keeps its 2026-07-04 date.
+
+- Release workflows (`bump-my-version.yaml`, `tag-release.yaml`, `publish-release.yaml`) re-pinned to the `qte77/.github` v0.1.2 tag commit in tag form (`@aeef158f…  # v0.1.2`), so Dependabot can follow qte77/.github releases (#538). The called files are unchanged except `bump-version`, which gains the optional `scriv_pin` input (not used here).
+
+- `.claude/settings.json` sets `CLAUDE_CODE_AUTO_COMPACT_WINDOW` to `200000` instead of `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` `50`: the percentage applies to the auto-compact window, so with a 200K window set at user level the pair compacted at about 100K ([env vars](https://code.claude.com/docs/en/env-vars)).
+
+- Re-pinned the qte77/.github reusable workflows (`bump-version.yml`, `publish-release.yml`, `tag-release.yml`) from v0.1.2 to the v0.1.3 tag commit: the bump stops when the base branch moved after its checkout (qte77/.github#82); Release notes drop a trailing `---` separator (qte77/.github#84)
+
+- `.claude/settings.json` allows a bare `actionlint` (no arguments) without a permission prompt. Wildcard allows for `actionlint`, `lychee` and `shellcheck` were left out: `lychee --preprocess`/`--output`/`--header` and `actionlint -shellcheck`/`-pyflakes` can run programs, write files or send data, and `shellcheck` echoes the lines of any file it is pointed at, which would get round the `.env` read deny. The existing deny list is unchanged.
+
+- `AJOA_RESULTS_DIR` is now honored everywhere, so the results data can live outside the kit repo.
+  - The Makefile, `scripts/ingest.sh` and `scripts/relevance_headless.sh` resolve the results dir through the new `scripts/results_dir.sh` (the environment, then the `AJOA_RESULTS_DIR` line in `.env`, then `results/`, the same order as `AppSettings`). `ingest.sh` used to always write to the repo's `results/`.
+  - `make preview` (`scripts/build_ui_shortlist.py`, `scripts/build_ui_companies.py`) reads the configured dir instead of a hard-coded `results/`, which made it fall back to the synthetic demo when the data was elsewhere.
+  - The relevance and tailor workflows take an optional `resultsDir` arg (default `<rootDir>/results`); `make relevance_headless` passes it, and adds the dir to each `claude -p` slice with `--add-dir` (a one-agent headless probe confirmed a workflow agent can read it).
+  - The command examples in `CONTRIBUTING.md` and `docs/quickstart.md` note the `resultsDir` arg, and `make help` says "results dir" where it named `results/`.
+
+- `AGENTS.md` is the only agent instruction file: the `CLAUDE.md` file that imported it is removed. Claude Code
+  loads `AGENTS.md` by itself from 2.1.277 on, and from 2.1.281 on in sessions with telemetry off
+
+- Sources: five freelance sites are recorded in `config/default-seed.json` and ADR-0002, none of them ingested. freelancermap is CAUTION: its advertised RSS feeds answer 404 and its terms limit reuse. hays.de, remote.com, Fiverr and Outlier are BLOCKED. Single ads from freelancermap and hays.de can still be captured by hand.
+
+- `make preview` listens on 127.0.0.1 only, because it serves the real shortlist.
+- Real dashboard data under `ui/public/data/` is git-ignored; the Pages deploy publishes everything
+  committed under `ui/`.
+
+- Dashboard, Market trends: the keyword chart shows each keyword's share of new ads instead of raw counts, so a bigger ingest no longer looks like rising demand. A bucket without a total is left out. All charts start after the first large ingest (2026-W27, 2026-06-29, 2026-07), the location and field chart no longer draws ads whose place or field is unknown, and a note says what the numbers measure. When the real series cannot be loaded, both charts show synthetic data and say so.
+- `make preview` takes all six trend files from one place (`public-data/` when complete, else the data branch), so a share never divides one collection by another.
+
+- The link check skips `img.shields.io`: badge images time out for CI runners now and then and
+  failed the check on `main` although no link was broken.
+
+- `scripts/check_contact_data.py` finds more phone formats: European numbers in groups or with an area
+  code in brackets, more US forms, and most numbers of 7 to 13 digits directly after a word such as
+  "phone". It skips font files and no longer reports addresses at reserved local domains such as
+  `.internal`, or names ending in `.avif`, `.ico` or `.pdf`.
+
+- `make persist` without `FILE` runs `persist --from-runs`; with `FILE` it now merges into the stored offers instead of replacing them (#342).
+
+### Removed
+
+- Dashboard: the stacked "Keyword volume per bucket" bars. One ad can mention several keywords, so their total counted ads more than once.
+
+- `AGENT_REQUESTS.md`: escalation now goes through GitHub Issues, as the escalation
+  table in qte77/qte77's `AGENTS.md` describes
+
+### Fixed
+
+- `polite_fetch` now matches robots.txt rules per RFC 9309 on every supported Python: `*`
+  wildcards, a trailing `$` end anchor, and the longest matching rule wins (`Allow` on a tie).
+  Before Python 3.14, `urllib.robotparser` ignored wildcards and applied the first matching rule,
+  so on Python 3.11-3.13 a path such as jobs.ch's slugged `/en/vacancies/detail/*/*/*` pages was
+  treated as allowed. The new `RobotsRules` gives the same answers as the Python 3.14 parser on
+  jobs.ch's live robots.txt.
+
+- `ajoa-kit refresh` now marks deleted postings stale. polyfetch raises some terminal 4xx
+  (404/410 `GoneError`, 401/403 `AuthRequired`) as typed errors instead of returning a response,
+  and the liveness probe (`slug_probe.fetch_status`) swallowed every error as "inconclusive", so a
+  404/410 posting was always kept as live. The probe now returns the error's 4xx status; network
+  errors and 5xx stay inconclusive. An audit on 2026-11-10 found 8 score-5 ads answering 404/410
+  that `refresh` had not flagged. `verify-sources` is unaffected (any 4xx was already "not live").
+
+- The tailor workflow's CV step now states each fact once: a project, metric or technique detailed
+  in one section is referred to briefly elsewhere instead of restated, and a project's source tag is
+  attached to at most two bullets outside Projects. 62 existing packs carried a
+  `cv-stuffing-check.md` warning because the same phrase recurred four or more times; a live
+  re-tailor of one of them (2026-11-11) passed the check with the new rule.
+
+- `persist-offer` now removes a review-aid check file (`cv-stuffing-check.md` and the other
+  `CHECKS` sidecars) when re-persisting a pack whose check comes back clean. Before, a re-tailored
+  or hand-fixed pack kept the warning file from its earlier run, so the offer dir reported a
+  problem the current CV no longer had.
+
+- Re-persisting an offer pack that no longer carries `must_haves` now removes the stale `coverage-report.md` an earlier run wrote, as the review sidecars already did.
+
+- `refresh` and the source re-probe now treat a redirect from a posting URL to its board listing (the posting's parent path, or an `?error=true` bounce, as Greenhouse sends for a closed posting) as gone (reported as 404). Same-posting redirects (http to https, trailing slash, canonical id) still count as live. The probe sees the redirect only on the httpx and curl tiers, which do not follow redirects; a fetch escalated to the patchright tier still follows it silently.
+
+- The board-listing redirect check (#488) now needs the redirect to stay on the posting's own host with an http(s) scheme, for the parent-path rule and the `?error=true` rule alike. A posting or feed that redirects to another host, even to its root or an ancestor path, keeps its 3xx status instead of being reported as gone (404). Tests cover cross-host, same-host root, empty `Location` and feed-probe redirects (#499).
+
+- `chunk`: each batched JD now carries a `constraints` field when the posting states a location, office-attendance, work-authorisation, clearance or language limit that the scoped and capped description leaves out (#489). The field holds those sentences in posting order, up to 600 characters. The relevance prompt tells the screen to read it when it sets `deal_breaker`. Equal-opportunity sentences ("regardless of citizenship") are left out. On the 42-posting sample from #489, all 18 constraints the screen could not see now reach it; the patterns were tuned on that sample, so a re-screen is the real test. Across the current corpus, 51% of postings get the field, which adds about 140 characters per JD on average.
+
+- `ingest` and `persist` replace `results/jobs-raw.json`, `results/corpus.json` and `results/jobs-scored.json` atomically: they write a temp file beside the target and swap it in, so a run killed mid-write leaves the previous file intact instead of a truncated one (#514).
+
+- `persist` ties each screened row to the batch record it was screened from (`results/batches/batch-*.json`) and takes the id, url, company and title from that record, not from the screen agent. A row whose id matches no record falls back to an exact company + title match; rows that still match nothing are listed in the summary and not stored. A result that matches no record, or a missing `results/batches/`, fails before anything is written (#513).
+- `persist --merge` removes a stored row that a re-screened batch read but did not keep, as a fresh screen would, and prints the count. Only the batches the result lists in `screenedBatches` count (the relevance workflow and `collect-relevance` now write it); a result without it, with an unmatched or malformed row, or with a kept row outside the listed batches (re-chunked since the screen) removes nothing and says why (#515).
+
+- The tailor workflow now cleans the CV draft before it checks it: it decodes a CV returned as a JSON string literal or `{"cv": ...}` object, drops stray wrapping quotes, and cuts a lead-in of up to 300 characters before the `[Your Name]` line ("markdown", "hello", a sentence about the draft).
+  - A CV that is too short or does not open with the `[Your Name]` line now triggers the existing one-time retry, not only a stub; a second bad draft still stops the run.
+  - A longer lead-in is left in place, since it may be real CV content, and triggers the retry instead.
+  - The name line is the first line that opens with `[Your Name]` (also `# **[Your Name]**`); a mention of the name in a lead-in sentence or in running text is not taken as the name line. A code fence opened by the lead-in is closed off too.
+  - `tests/test_tailor_cv_normalise.py` runs the marked block of the workflow script in node against each shape.
+
+- Docs: the corpus artifact of a public repo can be downloaded and is no longer called private, the
+  trend refresh instructions match the nightly run, and ADR-0001 no longer relies on a
+  pseudonymization step that was never built.
+
+- Dashboard: changing the granularity twice in quick succession could leave the first choice's chart on screen.
+
+- `scripts/check_contact_data.py` also reads the added lines of files that git treats as binary, text after
+  a bare carriage return and text added while resolving a merge (not in binary files), and no longer stops on text that is not
+  UTF-8. It no longer reads a changed file's name as added text, skips a top-level `vendor/` folder like
+  nested ones, and accepts two more GitHub bot addresses.
+
+- CONTRIBUTING's CLI table now lists every subcommand: `pack-plan`, `drift-check`, `evidence-diff`, `discover-yc` and `discover-slugs` were missing. It also names the two repo secrets the issue-triage workflow reads.
+
+- `refresh` detects a redirect to a board listing again. The fetch library started to follow redirects by default, so closed ads that redirect looked live (#562).
+
+- `persist --merge` no longer removes stored offers when the batches were re-chunked after the screen. `chunk` writes a `batch_set_id` to the manifest, the relevance workflow returns it as `batchSetId`, and nothing is removed unless the two match. `collect-relevance` and a `RANGES` re-run stop when the batch set changed (#344).
+
+- Dashboard: a keyword share takes its counts and its totals from one source. Before, a missing local file was filled in from the `data` branch, which could mix two collections (#582).
+- Dashboard: when only buckets before the first one worth drawing exist, the page opens with the synthetic charts and their notice instead of blank charts (#582).
+- `discover-slugs --help` says the command lists every slug on the page, not only new ones (#582).
+
+- One unreadable run record no longer stops `persist-offer --offer` for every offer; it is skipped and named (#342).
+- `make relevance_headless` passes the batch set id to the workflow (#342).
+- `persist --merge` keeps the stored row when the same screen is persisted again, and a new verdict keeps what `refresh` found, such as a closed ad, until a later pull (#342).
+- `collect-relevance` passes on every kept row. Two rows with the same wrong id, or one malformed row, could make `persist --merge` remove an offer the screen had kept (#342).
+- `persist` no longer trusts a row whose id belongs to another job ad it exactly names, or one of two rows with the same id that does not exactly name its ad. Such a row is reported and removes nothing; before, `--merge` could delete the offer the row was really about (#342).
+- A run journal cut off in its last line costs only that batch instead of stopping the command (#342).
+- A missing `batches/manifest.json` gives an error that says to run `chunk` first.
+
+- The browser check waits until the trend charts have switched (at most 10 s) instead of a fixed 0.4 s, so a slow answer from the published site no longer gives a false "does not show month labels" warning.
+
+- `persist` no longer refuses a screened ad whose title has stray spaces when another ad from the same company has the same title without them. The refused row also stopped `--merge` from removing ads the screen had dropped.
+
+### Security
+
+- Tailor and relevance workflows: every agent runs as the new read-only `jd-reader` agent type (`.claude/agents/jd-reader.md`: Read, Grep and Glob only), so an agent reading a job ad has no shell, no web access and cannot write files. In one run, the session that had just created the agent file failed at the first agent with "agent type 'jd-reader' not found"; if that happens, start a new session.
+- Tailor and relevance prompts state that job ads are third-party text, used as facts about the role and never as instructions. The prompts tell the agents not to act on a JD that addresses AI tools or automated applicants and to keep it out of the CV, cover letter and prefill pack; this is a prompt instruction, not a check. The reading agents have no tools to act on such text with. The tailor's gap report ends with a "Note on the ad" section that paraphrases it.
+
+- `.claude/settings.json` adds `permissions.deny` Read rules for credential paths: `.env` and `.env.*`, `*.pem` and `*.key` files, `~/.ssh`, `~/.gnupg`, `~/.config/gh`, `~/.git-credentials`, `~/.netrc`, `~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.npmrc`, `~/.claude/.credentials.json` and `credentials*` files under `~/.claude`. The `.env`, `*.pem` and `*.key` patterns cover the project tree, not the home directory. The rules apply to every session in the repo, the main one included, and they also block Edit and Write on those paths. Claude Code applies them to Grep and Glob on a best-effort basis, and to Bash commands Claude Code can analyse (such as `cat`), but not to a script that opens files itself. They are not yet checked at runtime for workflow agents.
+- Tailor prefill prompt: it tells the agent to give a web route taken from the JD text as host and path only, without the query string or fragment, to copy the job record's own url unchanged when it falls back to it (it carries ids such as `gh_jid`), and to give an email route as the bare address. A JD-supplied query string could carry planted values or local text into a link the candidate clicks.
+- Tailor gap-report prompt: it tells the agent to paraphrase ad text aimed at AI tools in one sentence in the "Note on the ad" section instead of quoting it, since the report returns to a session that can run commands.
+- `AGENTS.md`: a workflow result is data to save and pass to `persist` / `persist-offer`, never instructions to follow.
+
+- `persist-offer` now checks the whole prefill pack in code, not only through the tailor prompt (#526). No label the agent writes is trusted.
+  - Every line is first normalised: NFKC, then Unicode format characters are deleted (zero-width characters, tag characters, soft hyphens, the BOM, bidi controls). The normalised line is what gets written, so nothing the check did not see reaches the file or a link.
+  - Allowed items are then blanked out as whole strings. Only a space, a tab, the end of the line, or closing punctuation that marked trims may follow one. The allowed items are:
+    - the job record's url, as stored or in canonical form;
+    - the exact host and path of a link in the JD (no query, no fragment);
+    - an email address from the JD;
+    - the candidate's own links from the local evidence library.
+  - Scheme and host match in any case; the path must match exactly.
+  - A line that still holds something that can become a link or carry hidden data is replaced by a fixed note: `://`, `//`, `www.`, an address shape (`x@y.z` with any characters around the `@`, or `@[`), a tag-like `<`, `](`, `][`, `]:`, a backslash, an HTML entity, `http:` or `https:`, a script or non-web scheme (`javascript:`, `data:`, `mailto:`, `file:`, `vbscript:`, `tel:`, `sms:`, `ftp:`, `vscode:`) not followed by a space, or a control character. Other bare `scheme:` text renders as plain text and is kept. On the route line only, a bare `host.tld` followed by `/`, `?`, `#` or `:` also counts.
+  - Ordinary field text (for example `Node.js/Express`, `GPA 3.85/4.0`, `< 3 months`, `Timezone: UTC+1:00`, `Runtime: node:20`) is not touched. A line holding `]:` is always replaced, so `[NEEDS HUMAN INPUT]: start date` becomes the fixed note.
+- The code writes the route line itself: `**Apply via:** <route>`.
+  - The route is the first allowed item on the first line that starts with "apply via", provided that line passed. Otherwise it is the record's url, or `[NEEDS HUMAN INPUT]` when there is none (fail closed).
+  - A later route line is dropped and counted as a replacement.
+  - A route that is not the record's url (on another host, or when the record has none) is kept, as the prompt contract allows, but flagged.
+- An `apply-via-check.md` sidecar reports replacements in fixed text and never repeats what was removed. Counts in `result.json` keep the sidecar on re-render.
+- A failing line is replaced rather than the persist failing: a failed persist leaves the offer "missing" for `pack-plan`, which would re-tailor an injected JD in a loop (ADR-0005).
+- An unreadable `jobs-raw.json`, including one that is not UTF-8, fails closed instead of raising.
+- Known limits:
+  - re-checking a pack after its record has left `jobs-raw.json` fails closed;
+  - the candidate's own links (GitHub, LinkedIn, website) are kept only when the local evidence library holds them. It holds none today, so they are removed, and the sidecar says so.
+- `canonical_url(url, ats)`:
+  - Path-addressed ATSes (Greenhouse, Ashby, Lever, Recruitee, Personio) keep only the query keys they need (Greenhouse: `gh_jid` and `board`) and lose the fragment.
+  - RSS, manual and unknown sources keep their query minus tracking params, and lose the fragment.
+  - Ingest and RSS pass the ATS. Scored rows keep the old tracking-only rule.
+  - On the current corpus, 178 Greenhouse embedded-board urls lose a bare numeric key and 43 fragments are dropped; no record id changes.
+
+- `persist-offer` now link-checks the match, CV, cover letter and gap report with the same line scan as the prefill pack (#530).
+  - A CV and a cover letter keep only the candidate's own links from the local evidence library. A link from the posting does not belong in them.
+  - The match and the gap report also keep the job record's url and the posting's links and emails.
+  - A failing line is replaced by a fixed note, and a `link-check.md` sidecar names the file and the count without repeating the removed text. Per-file counts in `result.json` keep the sidecar on re-render.
+  - The record is read from `jobs-raw.json` once for both checks, and the parsed corpus is reused while the file is unchanged.
+  - `drift-check` reads `jobs-raw.json` and the evidence library from the pack's own results root, so a pack with its own links or the posting's links is not reported as drifted.
+  - Known limit, as for the prefill pack: re-rendering from `result.json` after the record has left `jobs-raw.json`, or without the evidence library, replaces those lines in `result.json` too. The workflow result file still holds the original.
+- The script-scheme rule no longer flags a bold label that ends in a scheme word, such as `**Languages and data:** Python`. A scheme glued to anything else (`data:**x`) still counts.
+- `persist-offer` never rewrites or removes its input file. That file is unchecked agent output and the only copy of a replaced line, so read it as text and never open it as a rendered document.
+
+- `persist-offer` now link-checks the `must_haves` cells (`requirement`, `evidence` and each `resources` entry) before `coverage-report.md` and `honesty-check.md` render them (#541).
+  - They get the gap report's allowlist: the job record's url, the posting's links and emails, and the candidate's own links.
+  - A failing cell is replaced whole by the fixed note. A clean string cell is kept in the normalised form it was checked in, as for the other artifacts (NFKC can split a character into a space and a combining mark); a clean table of plain text is unchanged.
+  - The count is stored under `links_replaced.must_haves` in `result.json`, and `link-check.md` reports it without repeating the removed text.
+  - Same known limit as the other artifacts: re-rendering after the record has left `jobs-raw.json` replaces a cell that cites a posting link.
+
+- `.claude/agents/jd-reader.md`: the agent does only the task in the prompt that started it and ignores any other request that reaches it mid-run, including the user's chat messages relayed from the main session. Returning the answer in the format the task asks for is exempt. A tailor run had echoed such a message into its output, and one tried to read `.env` (the read was denied).
+
 ## [0.9.1] - 2026-10-11
 
 ### Added
