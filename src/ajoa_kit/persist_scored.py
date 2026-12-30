@@ -98,8 +98,9 @@ def _trusted(
     """The record a row is really about, or None when that is not certain.
 
     An agent can answer with another record's id: two rows with one id (``doubled``), or a row that
-    exactly names other records (``hits``), are not trusted, unless the row names this record and
-    no other. A name that fits no record proves nothing: agents reword about one title in eight.
+    names other records, spacing aside (``hits``), are not trusted, unless the row names this
+    record and no other. A name that fits no record proves nothing: agents reword about one title
+    in eight.
     """
     if rec is None:
         return hits[0] if len(hits) == 1 and hits[0].id not in claimed else None
