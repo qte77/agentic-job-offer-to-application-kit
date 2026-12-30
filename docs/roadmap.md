@@ -235,7 +235,8 @@ Released with the next version; the details are in the `changelog.d/` fragments.
 
 ## Next
 
-- Interview preparation from an offer's pack (#452): a plan first.
+- Interview preparation from an offer's pack (#452): planned in
+  [plan 015](plans/2026-12-30-0015-interview-prep.md), to be built at the first interview invitation.
 
 ## Later — hardening & reach
 
