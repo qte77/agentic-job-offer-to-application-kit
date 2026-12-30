@@ -45,9 +45,9 @@ own, create `config/seed.json` (git-ignored); it overrides the default, e.g.:
 Broad no-auth aggregators are ToS-tiered in [ADR-0002](decisions/0002-source-tos-tiers.md).
 
 Then run the pipeline — Stage 1 builds your evidence library **once**; Stages 2–3 run per search. The
-`Workflow({…})` blocks run inside a Claude Code session, and **you save each Workflow's returned JSON
-to the file the next `make` / `ajoa-kit` step reads**. Stage 3 needs no saving: `persist-offer --offer`
-reads the run itself.
+`Workflow({…})` blocks run inside a Claude Code session. **Only Stage 1's returned JSON has to be saved
+to a file**: `make persist` and `persist-offer --offer` read the Stage 2 and 3 runs themselves, when
+started from the directory the session was started in.
 
 ```text
 # Stage 1 (once) — save the returned object to results/evidence-library.json:
@@ -58,12 +58,12 @@ Workflow({ scriptPath: ".claude/workflows/cc-workflow-evidence-library.js",
 # (with AJOA_RESULTS_DIR set, `results/` means that dir; pass it to the workflows as `resultsDir`)
 POLYFETCH_DIR=../polyfetch-scrape make ingest        # -> results/jobs-raw.json
 make chunk                                           # -> results/batches/ (+ manifest.json)
-# relevance: batchCount / batchSetId = .batch_count / .batch_set_id in results/batches/manifest.json;
-# save the result, then persist:
+# relevance: `make chunk` prints batchCount / batchSetId (also in results/batches/manifest.json);
+# without batchSetId, `make persist` cannot find the run:
 Workflow({ scriptPath: ".claude/workflows/cc-workflow-relevance.js",
            args: { rootDir: ".", batchCount: <N>, batchSetId: "<id>" } })
-make persist FILE=<relevance-output.json>            # -> results/<lane>/shortlist.*
-# ...or, for a large batch set, skip the manual hand-off: run the screen as detached headless
+make persist                                         # -> results/<lane>/shortlist.*
+# ...or, for a large batch set, run the screen as detached headless
 # `claude -p` slices, then collect them from their workflow journals and persist (#342):
 make relevance_headless                              # SLICES=4 default; logs in results/run/relevance/
 make relevance_collect                               # on gaps it stops and prints a RANGES="..." re-run
@@ -99,8 +99,8 @@ POLYFETCH_DIR=../polyfetch-scrape scripts/ingest.sh --merge       # updates resu
 uv run ajoa-kit chunk --new                                       # batch only the corpus.json delta
 # optional: add --decision-gate to skip JDs the Jev decision model scores below 0.25
 # (needs TYPESAFE_API_KEY in .env; each skip is listed in results/decision-prefilter/skipped.jsonl)
-# relevance (Workflow tool) over the delta batches, with batchSetId; save the result, then:
-uv run ajoa-kit persist --merge <relevance-output.json>           # union by id into shortlists
+# relevance (Workflow tool) over the delta batches, with the batchSetId that chunk prints, then:
+make persist                                                      # union by id into shortlists
 ```
 
 Then reconcile — offers get filled or closed, so a shortlist goes stale. `ingest --merge` prints

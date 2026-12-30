@@ -2,15 +2,16 @@
 // evidence library + the target lanes, and shortlist with per-lane fit scores.
 //
 // EXECUTION MODEL: a Claude Code Workflow-tool script (not node/make). Ingest + chunk first
-// (see CONTRIBUTING.md §Commands), read the batch count and set id from
-// results/batches/manifest.json, then run:
+// (see CONTRIBUTING.md §Commands), take the batch count and set id that chunk prints (also in
+// results/batches/manifest.json), then run:
 //
 //   Workflow({ scriptPath: '.claude/workflows/cc-workflow-relevance.js', args: {
 //     rootDir:     '.',     // repo root holding results/batches/ + results/evidence-library.json
 //     resultsDir:  '<path>', // optional — the results dir itself (default `${rootDir}/results`)
 //     batchCount:  N,       // REQUIRED — results/batches/manifest.json .batch_count
 //     batchSetId:  '<id>',  // results/batches/manifest.json .batch_set_id — returned with the
-//                           //   result; without it `persist --merge` removes no dropped rows (#344)
+//                           //   result; without it `persist --from-runs` cannot find the run (#342)
+//                           //   and `persist --merge` removes no dropped rows (#344)
 //     limitBatches: K,      // optional — sample the first K batches (dry run)
 //     startBatch:  S,       // optional — begin at batch S (default 0); with limitBatches, screens
 //                           //   S..S+K-1. Concurrent runs over disjoint slices raise throughput.
@@ -26,7 +27,7 @@
 // returning cached results of the old batches. Persist compares batchSetId with the manifest and
 // removes no stored rows on a mismatch (#344).
 //
-// Persist the returned shortlist with `ajoa-kit persist` — see CONTRIBUTING.md §Commands.
+// Persist the returned shortlist with `ajoa-kit persist --from-runs` — see CONTRIBUTING.md §Commands.
 //
 // Hooks: agent(), parallel(), phase(), log(). agent(prompt,{schema}) returns the
 // schema-validated object. The Workflow script has no filesystem access, but its agents do

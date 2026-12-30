@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
@@ -85,7 +86,26 @@ def load_batches(results_dir: Path) -> dict[int, list[ScreenedJd]]:
 def load_manifest(results_dir: Path) -> BatchManifest:
     """Parse the manifest ``chunk`` wrote beside the batch files."""
     path = results_dir / "batches" / "manifest.json"
+    if not path.is_file():
+        msg = f"no {path}; run `chunk` before the screen"
+        raise FileNotFoundError(msg)
     return BatchManifest.model_validate_json(path.read_text())
+
+
+def _trusted(
+    rec: ScreenedJd | None, hits: list[ScreenedJd], *, doubled: bool, claimed: set[str]
+) -> ScreenedJd | None:
+    """The record a row is really about, or None when that is not certain.
+
+    An agent can answer with another record's id: two rows with one id (``doubled``), or a row that
+    exactly names other records (``hits``), are not trusted, unless the row names this record and
+    no other. A name that fits no record proves nothing: agents reword about one title in eight.
+    """
+    if rec is None:
+        return hits[0] if len(hits) == 1 and hits[0].id not in claimed else None
+    if hits == [rec]:
+        return rec
+    return None if doubled or (hits and rec not in hits) else rec
 
 
 def match_batches(
@@ -96,26 +116,27 @@ def match_batches(
     Screen agents mangle ids and urls, so the record, not the agent, supplies id, url, company
     and title. A row whose id matches no record falls back to an exact (company, title) match,
     taken only when exactly one record has that pair and no other row already holds it by id.
+    A record is stored once: of two rows about it, the last one counts.
     """
     by_id = {r.id: r for r in records}
+    claims = Counter(j.id for j in rel)
     by_name: dict[tuple[str, str], list[ScreenedJd]] = {}
     for r in records:
         by_name.setdefault((r.company, r.title), []).append(r)
     claimed = {j.id for j in rel if j.id in by_id}
-    matched: list[ScoredItem] = []
+    matched: dict[str, ScoredItem] = {}
     unmatched: list[ScoredItem] = []
     for j in rel:
         rec = by_id.get(j.id)
-        if rec is None:
-            hits = by_name.get((j.company, j.title), [])
-            rec = hits[0] if len(hits) == 1 and hits[0].id not in claimed else None
+        hits = by_name.get((j.company, j.title), [])
+        rec = _trusted(rec, hits, doubled=claims[j.id] > 1, claimed=claimed)
         if rec is None:
             unmatched.append(j)
             continue
         claimed.add(rec.id)
         j.id, j.url, j.company, j.title = rec.id, rec.url, rec.company, rec.title
-        matched.append(j)
-    return matched, unmatched
+        matched[rec.id] = j
+    return list(matched.values()), unmatched
 
 
 def _dropped_ids(
@@ -215,12 +236,40 @@ def write_shortlists(rel: list[ScoredItem], results_dir: Path) -> dict[str, int]
     return {k: len(v) for k, v in by_lane.items()}
 
 
+def _same_screen(old: ScoredItem, new: ScoredItem) -> bool:
+    """Whether ``new`` is the verdict already stored: its free-text rationale is the same."""
+    fields = ("rationale", "score", "verdict", "best_lane")
+    return bool(new.rationale) and all(getattr(old, f) == getattr(new, f) for f in fields)
+
+
 def _union_by_id(existing: list[ScoredItem], incoming: list[ScoredItem]) -> list[ScoredItem]:
-    """Union two scored-item lists by ``id`` — existing kept, incoming (re-scored) wins on a tie."""
+    """Union two scored-item lists by ``id`` — existing kept, incoming (re-scored) wins on a tie.
+
+    A verdict that is stored already keeps its stored row: persisting a screen again must not
+    re-date it, or undo what ``refresh`` found since.
+    """
     by_id = {j.id: j for j in existing}
     for j in incoming:
-        by_id[j.id] = j
+        old = by_id.get(j.id)
+        if old is None or not _same_screen(old, j):
+            by_id[j.id] = j
     return list(by_id.values())
+
+
+def _keep_liveness(rel: list[ScoredItem], results_dir: Path) -> None:
+    """Carry what ``refresh`` found over to new verdicts, until a later pull.
+
+    Another verdict on the same copy of an ad does not prove that the ad is open. The pull date is
+    that of the whole pull, so the mark also goes when that pull no longer held the ad; the next
+    ``refresh`` sets it again.
+    """
+    paths = results_dir.glob("*/shortlist.json")
+    stored = {it.id: it for path in paths for it in load_shortlist(path)}
+    for j in rel:
+        old = stored.get(j.id)
+        if old and old.last_checked and old.last_checked >= j.scored_against:
+            j.stale, j.last_checked = old.stale, old.last_checked
+            j.closed_at_source = old.closed_at_source
 
 
 def _evict_ids(incoming_ids: set[str], skip_lanes: set[str], results_dir: Path) -> None:
@@ -253,7 +302,8 @@ def merge_shortlists(
     for lane, incoming in by_lane.items():
         path = results_dir / lane / "shortlist.json"
         existing = load_shortlist(path) if path.is_file() else []
-        cleaned = [it for it in existing if it.id not in evict]
+        here = {j.id for j in incoming}
+        cleaned = [it for it in existing if it.id in here or it.id not in evict]
         merged = _union_by_id(cleaned, incoming)
         write_lane(lane, merged, results_dir)
         counts[lane] = len(merged)
@@ -314,7 +364,12 @@ def _route_lanes(rel: list[ScoredItem], valid: set[str]) -> tuple[int, int]:
 
 
 def main(src: Path | None = None, *, merge: bool = False) -> None:
-    """Write scored artifacts to results/; src defaults to sys.argv[1] when called directly.
+    """Persist the result file ``src`` (default: sys.argv[1]); see :func:`persist_result`."""
+    persist_result(load_result(src or Path(sys.argv[1])), merge=merge)
+
+
+def persist_result(data: dict, *, merge: bool = False) -> None:
+    """Write a relevance result's scored artifacts to results/.
 
     A ``best_lane`` not in :func:`ajoa_kit.ingest.load_lanes` is blanked (routed to ``unsorted/`` —
     never a junk ``results/<bogus>/`` dir) and tallied (#195). With ``merge`` (the #226 incremental
@@ -325,11 +380,8 @@ def main(src: Path | None = None, *, merge: bool = False) -> None:
     Every row is first matched to the batch record it was screened from (:func:`match_batches`,
     #513); unmatched rows are reported, not stored, and a result that matches none fails loud.
     """
-    if src is None:
-        src = Path(sys.argv[1])
     settings = AppSettings()
     results = settings.results_dir
-    data = load_result(src)
     rel, dropped = parse_relevant(data)  # parse-on-read: fail loud on a non-result; drop bad items
     batches = load_batches(results)
     rel, unmatched = match_batches(rel, [r for recs in batches.values() for r in recs])
@@ -341,6 +393,8 @@ def main(src: Path | None = None, *, merge: bool = False) -> None:
     unlaned, invalid = _route_lanes(rel, valid)
     set_id = load_manifest(results).batch_set_id
     gone, skipped = _dropped_ids(data, batches, rel, len(unmatched) + dropped, set_id)
+    if merge:
+        _keep_liveness(rel, results)
     scored = results / "jobs-scored.json"
     merged, removal = _merge_scored(scored, rel, gone, skipped) if merge else (rel, "")
     data["relevant"] = [m.model_dump() for m in merged]

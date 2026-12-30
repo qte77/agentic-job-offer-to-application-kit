@@ -222,6 +222,13 @@ def main(batch: int = DEFAULT_BATCH, *, new: bool = False, decision_gate: bool =
     )
     (out / "manifest.json").write_text(manifest.model_dump_json(indent=2))
     print(f"wrote {n} batches of <= {batch} JDs -> {out}/  (manifest.json)")
+    args = {
+        "rootDir": ".",
+        "resultsDir": str(results),
+        "batchCount": n,
+        "batchSetId": manifest.batch_set_id,
+    }
+    print(f"relevance workflow args: {json.dumps(args)}")
 
 
 if __name__ == "__main__":

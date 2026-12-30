@@ -229,12 +229,12 @@ Released with the next version; the details are in the `changelog.d/` fragments.
 - Link checks on every pack artifact (#526, #530, #541).
 - Stale-batch guard: a screen of an earlier batch set never removes stored offers (#344).
 - `persist-offer --offer ID` reads the pack from the tailor run itself, no saved file (#342).
+- `persist --from-runs` (`make persist`) reads the recorded screens of the current batches (#342).
 - `ajoa-kit freelance`: private freelancermap searches, off by default (ADR-0002 exception).
 
 ## Next
 
-- The rest of the workflow-to-persist hand-off (#342): the result of a relevance screen run in a
-  session is still saved by hand; the headless route collects its own.
+- Interview preparation from an offer's pack (#452): a plan first.
 
 ## Later — hardening & reach
 

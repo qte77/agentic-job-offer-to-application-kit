@@ -5,7 +5,7 @@ Usage::
     ajoa-kit ingest
     ajoa-kit chunk [--batch-size N] [--new]
     ajoa-kit collect-relevance <sessions.txt> --out <relevant.json>
-    ajoa-kit persist <workflow-result.json> [--merge]
+    ajoa-kit persist <workflow-result.json> [--merge] | --from-runs
     ajoa-kit persist-offer <workflow-result.json> | --offer <id> [--slug SLUG]
     ajoa-kit drift-check
     ajoa-kit evidence-diff <old-library.json> [new-library.json]
@@ -61,7 +61,10 @@ def _collect_relevance(args: argparse.Namespace) -> None:
 def _persist(args: argparse.Namespace) -> None:
     """Persist a relevance workflow result into scored artifacts."""
     from ajoa_kit.persist_scored import main as run
+    from ajoa_kit.workflow_runs import persist_runs
 
+    if args.from_runs:
+        raise SystemExit(persist_runs())
     run(src=Path(args.file), merge=args.merge)
 
 
@@ -325,7 +328,13 @@ def main() -> None:
     persist_p = sub.add_parser(
         "persist", help="Write scored artifacts from a workflow-result JSON."
     )
-    persist_p.add_argument("file", metavar="FILE", help="Path to workflow-result.json.")
+    screen = persist_p.add_mutually_exclusive_group(required=True)
+    screen.add_argument("file", metavar="FILE", nargs="?", help="Path to workflow-result.json.")
+    screen.add_argument(
+        "--from-runs",
+        action="store_true",
+        help="Read the recorded screens of the current batch set; always merges (#342).",
+    )
     persist_p.add_argument(
         "--merge",
         action="store_true",

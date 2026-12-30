@@ -38,9 +38,10 @@ POLYFETCH_DIR=../polyfetch-scrape make ingest         # -> results/jobs-raw.json
 #   scripts/ingest.sh --merge  also folds the pull into results/corpus.json (the daily-cron corpus)
 make chunk                                            # -> results/batches/ + manifest.json
 # With AJOA_RESULTS_DIR set, `results/` below means that dir; also pass it to both workflows as `resultsDir`.
-# relevance (Workflow tool) — batchCount / batchSetId = .batch_count / .batch_set_id in results/batches/manifest.json:
+# relevance (Workflow tool) — `make chunk` prints batchCount / batchSetId (also in results/batches/manifest.json):
 #   Workflow({ scriptPath: ".claude/workflows/cc-workflow-relevance.js", args: { rootDir: ".", batchCount: <N>, batchSetId: "<id>" } })
-make persist FILE=<workflow-output.json>              # -> results/<lane>/shortlist.*
+make persist                                          # merges the recorded screens of these batches -> results/<lane>/shortlist.*
+make persist FILE=<workflow-output.json>              # the same from a saved result file
 # or headless: detached `claude -p` slices (SLICES / RANGES / MAX_AGENTS / MIN_FREE_MB), then
 # collect them from their workflow journals + persist --merge (#342):
 make relevance_headless                               # log + sessions.txt in results/run/relevance/
@@ -84,9 +85,9 @@ ingest/chunk/persist ones). Most take a positional path or no args; the flags:
 | Subcommand | Flags / args |
 |---|---|
 | `ingest` | `--merge` — also fold the pull into a running `results/corpus.json` (4-state dedup-merge) · reads `config/seed.json`, else `config/default-seed.json` · injects `config/manual-jds.json` into every pull (hand-captured postings, including freelance ads from sites that are [paste-only](docs/decisions/0002-source-tos-tiers.md#tier-table); absent file is inert — see [`examples/alexis-doe`](examples/alexis-doe/README.md#adding-a-posting-no-adapter-can-reach)) |
-| `chunk` | `--batch-size N` (default 40) · `--new` — batch only the latest-pull `corpus.json` delta (offers new or changed this pull) for an incremental re-screen (#226/#235) · `--decision-gate` — skip JDs the Jev decision model scores below 0.25 before batching; a failed call keeps the JD; skips listed in `results/decision-prefilter/skipped.jsonl` (needs `TYPESAFE_API_KEY`) |
+| `chunk` | prints the relevance workflow's `args` · `--batch-size N` (default 40) · `--new` — batch only the latest-pull `corpus.json` delta (offers new or changed this pull) for an incremental re-screen (#226/#235) · `--decision-gate` — skip JDs the Jev decision model scores below 0.25 before batching; a failed call keeps the JD; skips listed in `results/decision-prefilter/skipped.jsonl` (needs `TYPESAFE_API_KEY`) |
 | `collect-relevance` | `SESSIONS` — the slices' session-id file `scripts/relevance_headless.sh` writes · `--out FILE` — the combined `{"relevant": [...], "screenedBatches": [...], "batchSetId": "..."}` for `persist --merge` · reads each session's workflow journal under `~/.claude/projects/<cwd-slug>/`; exits 1 with a `RANGES="..."` re-run line when batches are missing (#342), or without one when the batches were re-chunked since the screen (#344) |
-| `persist` | `FILE` — the relevance workflow result · `--merge` — union into the existing shortlists / `jobs-scored.json` by id instead of overwriting (#226) |
+| `persist` | `FILE` — the relevance workflow result, or `--from-runs` — read every recorded screen of the current batch set (`batchSetId`) from Claude Code's run records and journals, slices included, and stopped runs that left a run record (one without a readable record cannot be used: when it screened a batch later than the recorded runs, nothing is stored; use `collect-relevance`, which keeps the higher score of two screens, not the newest); the newest screen of a batch counts, it always merges, and it exits 1 naming the missing batches (run it from the directory the session was started in; one of the two is required, #342) · `--merge` — union into the existing shortlists / `jobs-scored.json` by id instead of overwriting (#226) |
 | `persist-offer` | `FILE` — the tailor workflow result, or `--offer ID` — read the newest recorded tailor run of that offer from Claude Code's run records; it prints when that run started, as a run still going may have no record yet (run it from the directory the session was started in; one of the two is required, #342) · `--slug <slug>` · writes a `jd-truncation-check.md` review aid when the source JD sat at the ingest description cap (#347) |
 | `pack-plan` | writes `results/pack-plan.json`, the shortlist rows the policy selects that have no pack yet · `--min-score N` · `--max-packs N` (0 = unlimited) · `--lanes L1,L2` · `--json` — print the list · `--dry-run` — don't write the file |
 | `drift-check` | — reports packs whose rendered files no longer match their `result.json` (#366) |
