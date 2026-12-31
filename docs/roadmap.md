@@ -219,9 +219,9 @@
   whether a human could even watch/submit from a session `render_session` renders invisibly. See
   `docs/plans/012-tiered-apply-prefill.md`'s "Scope change" section.
 
-## Shipped since v0.9.1
+## Shipped in v0.10.0
 
-Released with the next version; the details are in the `changelog.d/` fragments.
+Released on 2026-12-30; the details are in the [changelog](../CHANGELOG.md).
 
 - Offer-pack provenance and `ajoa-kit drift-check` (#365, #366).
 - Headless relevance runs (`make relevance_headless`, #342, relevance half) and the opt-in
